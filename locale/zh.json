@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "场景预设",
+    "description": "把「MCP 服务器子集 + 技能子集 + 人设」定义成一个场景，每个会话选一套。输入框左边的场景按钮可以新建、改名、勾选 MCP 与技能；也可以敲 /scene，或让 AI 用 scene_presets 工具改。改完下一轮生效。",
+    "detail": "docs/DETAIL.md"
+  }
+}

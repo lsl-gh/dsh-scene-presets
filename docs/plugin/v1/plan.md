@@ -1,0 +1,31 @@
+# 插件 执行计划（v1）
+
+> 本文件由 dev-flow skill 分发，逐字拷贝使用；仅替换 `<尖括号>` 内容。
+> 纪律：做一个勾一个，禁止做完补勾、禁止伪勾（未做保持 `[ ]` 并注明原因）；checkbox 四态 `[ ]`未开工 / `[~]`进行中 / `[x]`完成 / `[!]`受阻，与 worklog 状态 🔄/✅/⛔ 一一对应；本文件只管执行——论证回需求文档、过程回 worklog、评审回 review/；写完立即提交，合并先拉新。
+
+> 🔨 施工中：lead（workbuddy-ai） @ main · 开始 2026-12-10 10:10
+
+## P0 — 修「面板数据不随上游刷新」（`01-stale-data.md`）
+
+- [x] 建能变红的反馈循环：最小钩子运行时渲染真实组件，开关面板三次数请求数 —— 验收：修复前输出 `FAIL`、请求数 1
+- [x] 断言 Host 无缓存：改 `mcpManager.list()` 后重调 `/api/scene-presets` —— 验收：输出 `PASS Host 清单随上游实时变化`
+- [x] `useInventory` 把已有的 `refresh` 一并返回 —— 验收：`node --check client.js` 通过
+- [x] 面板打开时刷新（`useEffect` 依赖 `open`）—— 验收：反馈循环转 `PASS`，请求数随开合递增
+- [x] 面板开着时页面重新可见也刷新（`visibilitychange`）—— 验收：effect 在 `open` 为假时不挂监听
+- [x] 无硬编码：不引入 `setInterval` 与毫秒常量 —— 验收：`grep -n "setInterval" client.js` 无输出
+- [x] 插件重载无 warning —— 验收：`plugin_manager set_plugin` 返回 `application: applied`
+
+## P1 — 开源到 GitHub（`02-open-source.md`）
+
+- [ ] 写 `.gitignore`（排除 `node_modules`、生成的技能目录、`*.bak-*`、本机 profile 副本）—— 验收：`git status` 里不出现上述文件
+- [ ] 写 `LICENSE`（MIT，署名 `lsl-gh`）—— 验收：文件首行为 `MIT License`
+- [ ] 写 `README.md`（安装、字段、三套示例场景、排障）—— 验收：含「安装」「字段」「示例」「排障」四节
+- [ ] 全仓扫描凭据（GitHub / Gitee / 微信开发者工具 Token）—— 验收：扫描无命中
+- [ ] `git init` + 首次提交 —— 验收：`git log --oneline` 至少一条
+- [ ] 用 GitHub API 建公开仓库 `lsl-gh/dsh-scene-presets` —— 验收：`GET /repos/...` 返回 `private: false`
+- [ ] `git push` 推 `main` —— 验收：`GET /repos/.../commits` 能看到该提交
+- [ ] 从仓库重新 clone 到临时目录复验 —— 验收：`node --check` 三个 JS 文件全过
+
+## P2 — 阶段评审
+
+- [ ] 写 `review/` 评审记录并回填证据 —— 验收：`review/` 下文件含探针输出与提交号

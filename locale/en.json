@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Scene presets",
+    "description": "Define a scene as one MCP server subset, skill subset and persona, then give each session its own. The scene button left of the composer creates, renames, and toggles MCP servers and skills; /scene and the scene_presets tool do the same. Changes apply from the next turn.",
+    "detail": "docs/DETAIL.md"
+  }
+}

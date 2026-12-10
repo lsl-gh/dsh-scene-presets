@@ -1,0 +1,43 @@
+{
+  "name": "dsh-scene-presets",
+  "version": "0.1.0",
+  "private": true,
+  "description": "场景预设：把「基础工具 + MCP 服务器子集 + 技能子集」定义成一套可复用的场景，按会话选用，新会话前和会话中都能切换。",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json",
+    "./scene-file": "./scene-file.js",
+    "./client": "./client.js"
+  },
+  "files": [
+    "index.js",
+    "scene-file.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg"
+  ],
+  "dsh": {
+    "id": "scene-presets",
+    "name": "场景预设",
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "external": [
+        "@deepseek-ai/dsh-client-ui-primitives"
+      ],
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "license": "MIT"
+}
