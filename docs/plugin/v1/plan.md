@@ -28,3 +28,13 @@
 ## P2 — 阶段评审
 
 - [x] 写 `review/` 评审记录并回填证据 —— 验收：`review/` 下文件含探针输出与提交号
+
+## P3 — 数字与开关一致（`03-counts-consistent.md`）
+
+- [x] 建能变红的反馈循环 `loop-counts.mjs`：用真实 profile + 真实技能库跑 inventory，断言行尾数字 = 可见开关数、开关数 = Host 命中数 —— 验收：B/C/D 三项均 `FAIL`
+- [x] Host：`inventory` 增加 `linkedServers`（白名单 ∩ `mcpManager.list()`）—— 验收：日常场景 9 → 7
+- [x] 客户端：技能开关改用 `linkedSkills` 判定，不在客户端重实现通配符 —— 验收：`grep "endsWith('\\*')" client.js` 无输出；显示为开的数量 = 8
+- [x] 客户端：行尾 MCP 数改用 `linkedServers.length` —— 验收：行尾 7 = 面板可见 7
+- [x] 客户端：勾选页把已生效的技能排到前面，折叠与搜索逻辑不动 —— 验收：首屏能看到已选项
+- [x] 重跑 `loop-counts.mjs` 三项全 `PASS`，且 `node test/panel-refresh.mjs` 无回归 —— 验收：命令退出码 0
+- [x] 插件重载无 warning —— 验收：`plugin_manager set_plugin` 返回 `application: applied`

@@ -836,13 +836,35 @@ window.__ModuleLoader__.load({
       const mcpSet = scene.mcp === undefined || scene.mcp === null ? undefined : new Set(scene.mcp)
       const skillSet = scene.skills === undefined || scene.skills === null ? undefined : new Set(scene.skills)
 
-      const servers = (data?.servers ?? []).filter(server => match(server.name))
-      const skills = (data?.skills ?? []).filter(entry => match(entry))
-      const fixed = (data?.fixedSkills ?? []).filter(entry => match(entry))
-
       // 「未设置」在语义上等于全开，所以这里的开关判定只有这一个来源。
       const mcpOn = name => mcpSet === undefined ? true : mcpSet.has(name)
-      const skillOn = name => skillSet === undefined ? true : skillSet.has(name)
+      // 技能不能用 `skillSet.has(name)`：白名单里可能是一条 `pinnote-*` 这样的
+      // **模式**，精确匹配会把命中的技能全判成「关」（实际是生效的）。
+      // Host 的 materializeSkills 已经按模式解析出真实命中的名字（linkedSkills），
+      // 直接用那个结果 —— 客户端不再重实现一遍通配符，两边的匹配规则就不可能分叉。
+      const linkedSkills = scene.linkedSkills ?? undefined
+      const skillOn = name => {
+        if (skillSet === undefined) return true
+        return linkedSkills === undefined ? skillSet.has(name) : linkedSkills.includes(name)
+      }
+
+      // 已生效的排到前面：MCP 与技能都可能几十上百个，列表折叠到首屏时如果
+      // 已选项散在字母序后面，用户看不到自己选了什么 —— 行尾写着 8 个技能，
+      // 首屏一个都看不到。只调顺序，不动折叠与搜索。
+      const selectedFirst = (entries, isOn) => [
+        ...entries.filter(entry => isOn(entry)),
+        ...entries.filter(entry => !isOn(entry)),
+      ]
+
+      const servers = selectedFirst(
+        (data?.servers ?? []).filter(server => match(server.name)),
+        server => mcpOn(server.name),
+      )
+      const skills = selectedFirst(
+        (data?.skills ?? []).filter(entry => match(entry)),
+        entry => skillOn(entry),
+      )
+      const fixed = (data?.fixedSkills ?? []).filter(entry => match(entry))
       // 批量操作对内置场景没有意义（它没有文件可写），入口直接收起来。
       const bulk = scene.builtin === true ? undefined : true
 
@@ -895,7 +917,7 @@ window.__ModuleLoader__.load({
           h(GroupTitle, {
             text: skillSet === undefined
               ? `技能（未设置 = 全部 ${data?.skills.length ?? 0} 个可见）`
-              : `技能（${skillSet.size} / ${data?.skills.length ?? 0}）`,
+              : `技能（${skills.filter(entry => skillOn(entry)).length} / ${data?.skills.length ?? 0}）`,
             selected: skills.filter(entry => skillOn(entry)).length,
             total: skills.length,
             onToggleAll: bulk === undefined
@@ -947,7 +969,11 @@ window.__ModuleLoader__.load({
           else onRequestRename(scene)
         },
       })
-      const mcpText = scene.mcp === undefined || scene.mcp === null ? '全部 MCP' : `${scene.mcp.length} 个 MCP`
+      // MCP 数用**profile 里真的配了**的数量：白名单可能残留已经从 profile 删掉的
+      // 名字，那些名字勾选页里没有开关可点，按白名单条数显示就是在撒谎。
+      const mcpText = scene.mcp === undefined || scene.mcp === null
+        ? '全部 MCP'
+        : `${scene.linkedServers?.length ?? scene.mcp.length} 个 MCP`
       // 技能数用**实际链进来**的数量：白名单里可能只有 `hmos-*` 一条模式，
       // 命中的却是几十个技能，拿模式条数当技能数会差一个数量级。
       const skillText = scene.skills === undefined || scene.skills === null

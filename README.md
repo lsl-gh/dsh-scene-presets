@@ -237,11 +237,18 @@ fork 都还是那一套。**不能用自造的事件名**：DSH 读回日志只�
 ```bash
 node --check index.js && node --check client.js && node --check scene-file.js
 node test/panel-refresh.mjs
+# 需要 DSH 桌面运行时（Host 半边 import 了 DSH 的包）：
+ELECTRON_RUN_AS_NODE=1 <dsh-desktop> test/counts-consistent.mjs
 ```
 
-`test/panel-refresh.mjs` 是一个零依赖的回归测试：用最小钩子运行时渲染真实的
-`client.js` 组件（不做 DOM、不需要 jsdom），断言「关闭→重开面板会重新拉清单」。
-把 `client.js` 里那条刷新 effect 去掉，它会以退出码 1 变红 —— 这正是它存在的意义。
+两个回归测试都用最小钩子运行时渲染**真实组件**（不做 DOM、不需要 jsdom）：
+
+- `test/panel-refresh.mjs`：断言「关闭→重开面板会重新拉清单」。把 `client.js`
+  里那条刷新 effect 去掉，它以退出码 1 变红。
+- `test/counts-consistent.mjs`：断言「行尾数字 = 勾选页里数出来的开关数」。
+  期望值来自 Host 的 inventory（独立真相源），「显示为几个开」是从真实渲染出来的
+  `Switch` 里数的 —— 不用测试自己的匹配逻辑推，否则就是同义反复。把技能开关
+  退回精确匹配，它立刻报 `显示为开 3 → FAIL 差 5`。
 
 | 文件 | 职责 |
 |---|---|

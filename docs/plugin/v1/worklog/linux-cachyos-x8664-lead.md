@@ -12,6 +12,31 @@
 
 ---
 
+## [P3]-lead-20261210-1025 数字与开关一致 — 2026-12-10 10:25 开始
+- **执行者**: lead（机器：cachyos-x8664）
+- **目标**: 行尾数字 = 勾选页里能数出来的开关数；不出现「显示关、实际开」（`03-counts-consistent.md` §2）
+- **上下文**: 用户报「日常只有 6 个 mcp 却显示 9 个，技能只数出 3 个却显示 8 个」
+- **进展**: 先建能变红的反馈循环 `test/counts-consistent.mjs`（驱动真实组件数 Switch，不自己重算期望值）。三个缺陷全部复现并修复：
+  ① 技能开关用 `skillSet.has(name)` 精确匹配，白名单里的 `pinnote-*` 命中的 5 个技能显示为关 → 改用 Host 已算好的 `linkedSkills`；
+  ② 行尾 MCP 数用白名单条数，`playwright` / `yuantoutao` 在 profile 里根本不存在 → Host 新增 `linkedServers`（白名单 ∩ `mcpManager.list()`）；
+  ③ 列表折叠到首屏 10 条，已选项散在字母序后面，首屏一个都看不到 → MCP 与技能都改成「已生效的排前面」，折叠与搜索逻辑不动
+- **验证**:
+  ```
+  cd /opt/dsh-desktop
+  ELECTRON_RUN_AS_NODE=1 ./dsh-desktop <repo>/test/counts-consistent.mjs   # 期望 PASS 数字与开关一致
+  node <repo>/test/panel-refresh.mjs                                       # 期望 PASS（无回归）
+  node --check index.js client.js scene-file.js                            # 期望全过
+  ```
+  反向验证：把 `skillOn` 退回精确匹配，`[B]` 立刻变成 `显示为开 3 → FAIL 差 5`，与用户数出的 3 完全吻合。
+- **决策与坑**:
+  - 客户端**不**重实现通配符匹配：Host 与 Client 是两个独立 bundle（Client 只能 require 声明过的 external），没有共享模块通道；传「结果」比传「规则」更省且不可能分叉。
+  - 不删场景文件里的幽灵条目（`playwright` / `yuantoutao`）——那是用户数据，插件不该悄悄改写；本轮只保证数字不撒谎。
+  - 探针第一版是**同义反复**：它用自己的 `skillSet.has()` 算期望值，等于把被测逻辑抄了一遍，永远 PASS。改成渲染真实组件、数真实 `Switch` 的 `checked`，才变红。这是 debug 纪律里「空断/同义反复」那条失效模式，踩了一次。
+  - 探针第二版又踩了「多轮渲染累加开关」：`renderTree` 每轮都 push，计数翻倍。修法是每轮渲染前清空采集数组。
+- **代码状态**: 已 push `dsh-scene-presets@main`
+- **状态**: ✅完成
+- **下一步**: 无
+
 ## [P1]-lead-20261210-1100 开源到 GitHub — 2026-12-10 11:00 开始
 - **执行者**: lead（机器：cachyos-x8664）
 - **目标**: 建公开仓库并推送插件源码；仓库自解释、不含私有内容与凭据（`02-open-source.md` §2/§5）

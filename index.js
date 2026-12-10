@@ -710,6 +710,8 @@ export function apply(ctx, config = {}) {
           : ''
       servers.push({ name: entry.name, state, configured: entry.configured === true })
     }
+    // 场景白名单要和这份名单求交集：白名单里可能残留已经从 profile 删掉的名字。
+    const serverNames = new Set(servers.map(server => server.name))
     const skills = []
     for (const root of skillRoots) {
       let entries
@@ -779,6 +781,17 @@ export function apply(ctx, config = {}) {
          * 所以这里把 materialize 的结果一并给出。
          */
         linkedSkills: scene.linkedSkills,
+        /**
+         * 白名单里**profile 真的配了**的 MCP 服务器名。
+         *
+         * `mcp` 是白名单原文，可能残留已经从 profile 删掉的名字（用户改 profile
+         * 时不会回头改场景文件）。那些名字界面上根本没有开关可点，按 `mcp.length`
+         * 显示数字就是在撒谎。这里和 `linkedSkills` 对称：Host 算好真实交集，
+         * 客户端只负责显示。
+         */
+         linkedServers: scene.mcp === undefined || scene.mcp === null
+           ? undefined
+           : scene.mcp.filter(name => serverNames.has(name)),
         file: scene.file,
         /** 内置场景不可改名、改勾选或删除。 */
         builtin: scene.builtin === true,
@@ -1177,6 +1190,8 @@ export function apply(ctx, config = {}) {
               skills: scene.skills ?? null,
               // 实际链进来的技能名：`skills` 是模式（可能带 *），数它不准。
               linkedSkills: scene.linkedSkills ?? null,
+              // 白名单里 profile 真的配了的服务器名：`mcp` 可能残留已删除的名字。
+              linkedServers: scene.linkedServers ?? null,
             })),
             availableServers: data.servers.map(server => server.name),
             availableSkills: data.skills,
