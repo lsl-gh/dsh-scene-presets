@@ -28,9 +28,10 @@
   - 插件目录里的 `cordis.patch.yml` 是 **bundle 补丁**（`package.json` 的 `dsh.bundle.patch` 指向它），必须入库；最初在需求文档里误写成「历史遗留副本」，已改 `02-open-source.md` §3 并补一条区分说明。
   - README 里的示例场景**不能**做成插件自带文件：里面的 MCP 名字绑定本机 mcp-hub，别人照抄全是无效名字。改为 README 内示例 + 显式警告。
   - 本机无 `gh` CLI，建仓走 `mcp-hub` 的 `github` MCP（token 属 `lsl-gh`）。
-- **代码状态**: 仅本地未 push（收工前补齐）
-- **状态**: 🔄进行中
-- **下一步**: `git init` → 首次提交 → GitHub API 建公开仓 → push → 临时目录 clone 复验 `node --check`
+- **补充坑（push 通道）**: `github.com:443` 本机不可连（`git` 里配的 `socks5h://127.0.0.1:12450` 代理没在监听），但 `api.github.com` 与 `ssh.github.com:443` 可连。走 SSH-over-443 时撞上「denied to deploy key」—— 默认那把 `~/.ssh/freewifi_github` 是 `pinnote-mcp-rust` 的**仓库级 deploy key**，且同一把 key 不能挂到第二个仓库。解法：新建专用 key `~/.ssh/dsh_scene_presets_deploy`，用 API 挂成本仓库的写权限 deploy key（id 172718607），并把 `core.sshCommand` 固化到仓库配置里，后续 push 不用再带环境变量
+- **代码状态**: 已 push `dsh-scene-presets@main 3a23bc8`
+- **状态**: ✅完成
+- **下一步**: 无
 
 ## [P0]-lead-20261210-1010 修面板数据不随上游刷新 — 2026-12-10 10:10 开始
 - **执行者**: lead（机器：cachyos-x8664）
@@ -49,6 +50,6 @@
   - 备选「让 `ScenePanel` 自己拉数据」被否：会与常驻按钮各持一份清单；备选「监听 Host `tools/change` 推送到客户端」被否：客户端无对应推送通道，需新造总线。
   - `store.refresh` 进 effect 依赖是安全的：它是 `useCallback(..., [sessionId])`，`sessionId` 不变时引用稳定，不会自激。
   - 坑：写探针时误把 `spec.factory` 当生命周期钩子调用（`factory` 是加载器入口，返回插件对象），导致 `require is not a function`；正确是 `const plugin = spec.factory(requireStub)` 再 `plugin.apply(ctx)`。
-- **代码状态**: 仅本地未 push（与 P1 同一提交）
+- **代码状态**: 已 push `dsh-scene-presets@main 3a23bc8`
 - **状态**: ✅完成
 - **下一步**: 无（P1 接续）
