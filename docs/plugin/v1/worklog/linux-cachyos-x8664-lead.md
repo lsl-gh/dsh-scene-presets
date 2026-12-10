@@ -44,6 +44,9 @@
   ELECTRON_RUN_AS_NODE=1 ./dsh-desktop /tmp/loop-stale.mjs        # 期望 PASS 重开面板会重新拉清单
   ELECTRON_RUN_AS_NODE=1 ./dsh-desktop /tmp/loop-host-fresh.mjs   # 期望 PASS Host 清单随上游实时变化
   node --check client.js index.js scene-file.js                    # 期望全过
+  node test/panel-refresh.mjs                                      # 期望 PASS、退出码 0
+  # 反向验证（去掉 client.js 里那条刷新 effect 后应退出码 1）：
+  #   git stash 前先确认测试确实能变红，避免空断
   ```
 - **决策与坑**:
   - Host 侧**没有**缓存（探针证明），所以只改客户端，不动 `inventory`。

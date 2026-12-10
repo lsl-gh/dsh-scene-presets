@@ -236,7 +236,12 @@ fork 都还是那一套。**不能用自造的事件名**：DSH 读回日志只�
 
 ```bash
 node --check index.js && node --check client.js && node --check scene-file.js
+node test/panel-refresh.mjs
 ```
+
+`test/panel-refresh.mjs` 是一个零依赖的回归测试：用最小钩子运行时渲染真实的
+`client.js` 组件（不做 DOM、不需要 jsdom），断言「关闭→重开面板会重新拉清单」。
+把 `client.js` 里那条刷新 effect 去掉，它会以退出码 1 变红 —— 这正是它存在的意义。
 
 | 文件 | 职责 |
 |---|---|

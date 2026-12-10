@@ -12,6 +12,7 @@
 - [x] 面板开着时页面重新可见也刷新（`visibilitychange`）—— 验收：effect 在 `open` 为假时不挂监听
 - [x] 无硬编码：不引入 `setInterval` 与毫秒常量 —— 验收：`grep -n "setInterval" client.js` 无输出
 - [x] 插件重载无 warning —— 验收：`plugin_manager set_plugin` 返回 `application: applied`
+- [x] 把反馈循环落成仓库内的回归测试 `test/panel-refresh.mjs`（纯 node 可跑，零依赖）—— 验收：`node test/panel-refresh.mjs` 退出码 0；把刷新 effect 去掉后退出码 1
 
 ## P1 — 开源到 GitHub（`02-open-source.md`）
 
