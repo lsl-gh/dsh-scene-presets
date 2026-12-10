@@ -113,7 +113,6 @@ mcp:
   - antd
   - nutui
   - cloudbase
-  - playwright
   - context7
 skills:
   - wechatide-skill

@@ -38,3 +38,13 @@
 - [x] 客户端：勾选页把已生效的技能排到前面，折叠与搜索逻辑不动 —— 验收：首屏能看到已选项
 - [x] 重跑 `loop-counts.mjs` 三项全 `PASS`，且 `node test/panel-refresh.mjs` 无回归 —— 验收：命令退出码 0
 - [x] 插件重载无 warning —— 验收：`plugin_manager set_plugin` 返回 `application: applied`
+
+## P4 — 清单以上游为准（`04-upstream-truth.md`）
+
+- [x] 建能变红的反馈循环：往清单里注入一个上游不存在的名字，断言一级页/二级页/开关三个数相等 —— 验收：修复前 `[E1] 一级页 7 == 二级页标题 10 → FAIL`、`[F]` 写回数组里仍带幽灵
+- [x] 客户端：二级页 `mcpOn` 改用 `linkedServers` 判定，与一级页、与技能侧同源 —— 验收：`grep -c "mcpSet.has" client.js` 为 0（只余 `linkedServers` 分支）
+- [x] 客户端：分组标题的文字与 `selected` 共用一个 `mcpPicked` / `skillPicked` 表达式 —— 验收：`grep -c "mcpSet.size" client.js` 为 0
+- [x] 客户端：`toggleMcp` / `setAllMcp` 的写回基准改为 `scene.linkedServers` —— 验收：`[F]` 写回数组不含幽灵
+- [x] 清理场景文件：`daily.yaml` 删 `playwright` / `yuantoutao`，`miniapp.yaml` 删 `playwright` —— 验收：`grep -n "playwright\|yuantoutao" ~/.dsh/scene-presets/*.yaml` 无输出
+- [x] 反馈循环四项全 `PASS`，`node test/panel-refresh.mjs` 无回归 —— 验收：命令退出码 0
+- [x] 文档与边界回填：`DETAIL.md` 去掉写死数量、`README.md` 示例同步、`BOUNDARY.md` 登记 B-8 / B-9 —— 验收：`grep -n "playwright" README.md docs/DETAIL.md` 无输出

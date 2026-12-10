@@ -836,8 +836,16 @@ window.__ModuleLoader__.load({
       const mcpSet = scene.mcp === undefined || scene.mcp === null ? undefined : new Set(scene.mcp)
       const skillSet = scene.skills === undefined || scene.skills === null ? undefined : new Set(scene.skills)
 
-      // 「未设置」在语义上等于全开，所以这里的开关判定只有这一个来源。
-      const mcpOn = name => mcpSet === undefined ? true : mcpSet.has(name)
+      // 「未设置」在语义上等于全开。
+      //
+      // 已设置时以 Host 算好的交集（linkedServers）为准，不用白名单原文：
+      // 原文里可能残留 profile 已经删掉的服务器名，那些名字根本没有开关可点，
+      // 拿原文判定会让「已选 N」比真的亮着的开关多。与技能侧用 linkedSkills 对称。
+      const linkedServers = scene.linkedServers ?? undefined
+      const mcpOn = name => {
+        if (mcpSet === undefined) return true
+        return linkedServers === undefined ? mcpSet.has(name) : linkedServers.includes(name)
+      }
       // 技能不能用 `skillSet.has(name)`：白名单里可能是一条 `pinnote-*` 这样的
       // **模式**，精确匹配会把命中的技能全判成「关」（实际是生效的）。
       // Host 的 materializeSkills 已经按模式解析出真实命中的名字（linkedSkills），
@@ -868,6 +876,11 @@ window.__ModuleLoader__.load({
       // 批量操作对内置场景没有意义（它没有文件可写），入口直接收起来。
       const bulk = scene.builtin === true ? undefined : true
 
+      // 「已选几个」只算一次：分组标题的文字和「全选 / 取消全选」的判定
+      // 读同一个数。分成两个表达式就是上一轮的缺陷 —— 标题说 9，开关只有 6。
+      const mcpPicked = servers.filter(server => mcpOn(server.name)).length
+      const skillPicked = skills.filter(entry => skillOn(entry)).length
+
       return [
         h('div', { key: 'head', className: 'sp-head' },
           h('button', {
@@ -887,8 +900,8 @@ window.__ModuleLoader__.load({
           h(GroupTitle, {
             text: mcpSet === undefined
               ? `MCP 服务器（未设置 = 全部 ${data?.servers.length ?? 0} 个可见）`
-              : `MCP 服务器（${mcpSet.size} / ${data?.servers.length ?? 0}）`,
-            selected: servers.filter(server => mcpOn(server.name)).length,
+              : `MCP 服务器（${mcpPicked} / ${servers.length}）`,
+            selected: mcpPicked,
             total: servers.length,
             onToggleAll: bulk === undefined
               ? undefined
@@ -917,8 +930,8 @@ window.__ModuleLoader__.load({
           h(GroupTitle, {
             text: skillSet === undefined
               ? `技能（未设置 = 全部 ${data?.skills.length ?? 0} 个可见）`
-              : `技能（${skills.filter(entry => skillOn(entry)).length} / ${data?.skills.length ?? 0}）`,
-            selected: skills.filter(entry => skillOn(entry)).length,
+              : `技能（${skillPicked} / ${skills.length}）`,
+            selected: skillPicked,
             total: skills.length,
             onToggleAll: bulk === undefined
               ? undefined
@@ -1113,9 +1126,13 @@ window.__ModuleLoader__.load({
       }, [setError])
 
       const toggleMcp = useCallback(async (scene, name) => {
+        // 基准取 Host 算好的交集（linkedServers），不取白名单原文。
+        // 原文里可能残留 profile 已经删掉的服务器名 —— 它们没有开关可点，
+        // 却会跟着每一次写回原样留在文件里，永远清不掉。以上游为准，
+        // 第一次勾选就顺带把这类残留清干净。
         const base = scene.mcp === undefined || scene.mcp === null
           ? (data?.servers ?? []).map(server => server.name)
-          : scene.mcp
+          : (scene.linkedServers ?? scene.mcp)
         const next = base.includes(name) ? base.filter(entry => entry !== name) : [...base, name]
         await mutate('update', { id: scene.id, mcp: next })
       }, [data, mutate])
@@ -1133,7 +1150,7 @@ window.__ModuleLoader__.load({
       const setAllMcp = useCallback(async (scene, names, on) => {
         const base = scene.mcp === undefined || scene.mcp === null
           ? (data?.servers ?? []).map(server => server.name)
-          : scene.mcp
+          : (scene.linkedServers ?? scene.mcp)
         const next = new Set(base)
         for (const name of names) {
           if (on) next.add(name)

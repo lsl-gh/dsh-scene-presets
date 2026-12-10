@@ -81,3 +81,31 @@
 - **代码状态**: 已 push `dsh-scene-presets@main 3a23bc8`
 - **状态**: ✅完成
 - **下一步**: 无（P1 接续）
+
+## [P4]-lead-20261210-1040 二级页计数仍与一级页分岔 — 2026-12-10 10:40 开始
+- **执行者**: lead（机器：cachyos-x8664）
+- **目标**: 一级页行尾、二级页分组标题、真的亮着的开关，三者必须是同一个数；上游不存在的名字不参与计数/显示/写回（`04-upstream-truth.md` §2）
+- **上下文**: 用户报「一级页面改过来了，但是二级页面计数还是有问题」+ 截图：一级页 `6 个 MCP`，二级页 `MCP 服务器（9 / 18）`
+- **进展**:
+  1. 先取独立真相源：调 `scene_presets { action: "list" }`，拿到 `daily.mcp` = 9 条、`daily.linkedServers` = 6 条、`availableServers` = 18 条（其中没有 `playwright` / `yuantoutao`）
+  2. 读 `client.js` 定位：`SceneOptions` 的 `GroupTitle` 里 `text` 用 `mcpSet.size`（白名单原文 9），同一个组件的 `selected` 用 `servers.filter(mcpOn).length`（6）—— 一个组件两个数
+  3. 扩展 `test/counts-consistent.mjs`：注入 `ghost-not-in-profile` 再渲染一轮，断言 E1/E2/E3/F。RED 输出 `[E1] 一级页 7 == 二级页标题 10 → FAIL`、`[F]` 写回数组 `[...,"playwright","shopping","yuantoutao","ghost-not-in-profile"]`
+  4. 修 `client.js` 三处（见下）；清 `daily.yaml` / `miniapp.yaml` 的幽灵条目
+- **验证**:
+  ```
+  cd /home/lsl/文档/deepseek-harness/默认工作区/dsh-scene-presets
+  node --check client.js index.js scene-file.js                    # 全过
+  ELECTRON_RUN_AS_NODE=1 /opt/dsh-desktop/dsh-desktop test/counts-consistent.mjs
+  # 期望：B/C/D/E1/E2/E3/F 全 PASS，退出码 0
+  node test/panel-refresh.mjs                                      # 无回归
+  grep -n "playwright\|yuantoutao" ~/.dsh/scene-presets/*.yaml      # 期望无输出
+  ```
+- **决策与坑**:
+  - 「已选几个」只留**一个**表达式（`mcpPicked` / `skillPicked`），`text` 与 `selected` 都读它。上一轮把两个表达式改成"一样"是不彻底的 —— 这次删掉其中一个。
+  - 写回基准从 `scene.mcp` 换成 `scene.linkedServers`。不这么做的话，关掉一个只从原文减一个，幽灵永远留着（缺陷 F）。
+  - **坑**：`mcpManager.list()` 是 DSH **启动时**的快照。实测 profile 文件 10:21:30 改、进程 10:21:07 启动 → `shopping` 在文件里存在但不在 `availableServers` 里；`orator` / `wechat-devtools` 反过来（文件 `disabled: true`，运行时仍在）。所以「上游」只能是 `mcpManager.list()`，且改完 profile 必须重启 DSH。已登记 B-9。
+  - 因此 `shopping` **保留**在 `daily.yaml`：它在 profile 里真实存在，只是本进程还没加载；重启后 `linkedServers` 会自己变成 7。
+  - 测试注入幽灵而不是依赖用户 yaml 里恰好有幽灵 —— 清完文件之后，依赖真实文件的断言会变成**空断**（永远绿）。这是本 skill「失效一：空断」的直接防范。
+- **代码状态**: 待提交
+- **状态**: ✅完成
+- **下一步**: 无

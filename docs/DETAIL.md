@@ -241,11 +241,19 @@ MCP 服务器仍由 profile 里的 mcp-manager 全局托管 —— 连接只建�
 仓库里带了三个现成场景，分别对齐本机的三条工具链。它们的 MCP 名字就是
 `mcp-hub`（127.0.0.1:7331）里的服务器名，全机只跑一份进程：
 
-| 场景 | id | MCP | 技能 |
+| 场景 | id | MCP 白名单 | 技能白名单 |
 | --- | --- | --- | --- |
-| 鸿蒙开发 | `harmony` | 10 个（`deveco`、`arkts-lsp` + 查文档/查代码/仓库/抓网页） | 60 个 |
-| 小程序开发 | `miniapp` | 11 个（`wechat-devtools`、`antd`、`nutui`、`cloudbase`、`playwright` + 通用） | 34 个 |
-| 日常 | `daily` | 7 个（搜索/文档/代码库/浏览器） | 10 个 |
+| 鸿蒙开发 | `harmony` | `deveco`、`arkts-lsp` + 查文档/查代码/仓库/抓网页 | `hmos-*`、`deveco-*` + 通用开发流程 |
+| 小程序开发 | `miniapp` | `wechat-devtools`、`antd`、`nutui`、`cloudbase` + 通用 | 开发者工具全链路 + 云开发 + 前端组件库 |
+| 日常 | `daily` | 搜索 / 文档 / 代码库 / 仓库 | `pinnote-*` + 评审 / 写作 / 画图 |
+
+面板上的**数量**不写死在这里。它由 Host 每次现算的 `linkedServers` / `linkedSkills`
+（白名单 ∩ 上游真实存在）给出：技能白名单里一条 `hmos-*` 会命中几十个，MCP 白名单
+里也可能残留 profile 已删掉的名字 —— 文档里写死数字，必然与界面脱节。
+
+同一份交集也是**写回**的基准：勾选页存盘时只写上游存在的名字，所以 profile 里删掉的
+服务器不会在场景文件里无限期留着。代价是 `mcpManager.list()` 是 DSH 启动时的快照，
+**改完 profile 要重启 DSH**，否则新加的服务器在面板里既看不到、也会在下次勾选时被写掉。
 
 `harmony` 与 `miniapp` 是**同一条 MCP 总线上的两套工具面**，不是两份连接：
 DevEco Code 和 CodeBuddy 也连同一个网关，所以三个客户端共用同一批 MCP 进程。

@@ -210,19 +210,27 @@ globalThis.document = {
 }
 globalThis.URL = { createObjectURL: () => 'blob:x', revokeObjectURL() {} }
 globalThis.Blob = class {}
-globalThis.fetch = async () => ({
-  ok: true,
-  headers: { get: () => 'application/json' },
-  json: async () => inventory,
-})
+// 清单可以被替换：第二轮要注入一个「上游不存在的名字」再渲染一次。
+let served = inventory
+// 写回请求全记下来：断言「落盘的数组里没有幽灵名字」用。
+const writes = []
+globalThis.fetch = async (url, init) => {
+  if (init?.body !== undefined) writes.push({ url: String(url), body: JSON.parse(init.body) })
+  return {
+    ok: true,
+    headers: { get: () => 'application/json' },
+    json: async () => served,
+  }
+}
 
-// Switch 桩：把 checked 记下来，这样能数出「显示为开」的真实数量。
+// Switch 桩：把 checked 与 onChange 都记下来 —— 前者数「显示为开」的数量，
+// 后者用来点一下真的开关。
 const switches = []
 const primitives = new Proxy({}, {
   get: (_t, key) => {
     if (key === 'useDismissOnOutsidePointer') return () => {}
     if (key === 'Switch') return props => {
-      switches.push({ label: props.label, checked: props.checked })
+      switches.push({ label: props.label, checked: props.checked, onChange: props.onChange })
       return null
     }
     // MenuSurface 之类要渲染子节点，否则面板内容是空的。
@@ -307,6 +315,86 @@ const dOk = onFirstScreen === expectFirstScreen
 console.log(`[D] 技能首屏 ${PREVIEW} 条里，开着的 ${onFirstScreen} 个（应为 ${expectFirstScreen}）→ ${dOk ? 'PASS' : 'FAIL'}`)
 
 const passed = bOk && cOk && dOk
-console.log('\n' + (passed ? 'PASS 数字与开关一致' : 'FAIL 数字与开关仍不一致'))
-process.exitCode = passed ? 0 : 1
+
+// ── 4. 第二轮：二级页（勾选页）标题的数字，必须和一级页、和开关同源 ──────
+//
+// 上一轮只修了一级页行尾。二级页的 `GroupTitle` 里 `text` 与 `selected` 是
+// 两个表达式：前者读白名单原文长度，后者读真实开关数。白名单里只要有一个
+// **上游不存在的名字**，两个数就分岔。
+//
+// 这里往清单里注入一个上游不存在的名字再渲染一遍。不依赖用户自己的 yaml 里
+// 恰好有没有幽灵条目 —— 清完文件之后那样断言会变成空断（永远绿）。
+const GHOST = 'ghost-not-in-profile'
+const dailyScene = inventory.scenes.find(scene => scene.id === 'daily')
+if (dailyScene === undefined) throw new Error('没有 daily 场景')
+if ((dailyScene.linkedServers ?? []).includes(GHOST)) throw new Error(`${GHOST} 不该出现在 linkedServers 里`)
+
+served = {
+  ...inventory,
+  scenes: inventory.scenes.map(scene => scene.id === 'daily'
+    // 白名单原文带幽灵；linkedServers 是 Host 算好的交集，不带它 —— 这正是真实状态。
+    ? { ...scene, mcp: [...(scene.mcp ?? []), GHOST] }
+    : scene),
+}
+
+store.clear()
+writes.length = 0
+renderTree(tree)
+await settle(tree)
+
+click(node => node.props.className === 'sp-trigger')
+await settle(tree)
+
+const ghostRowText = hosts
+  .filter(node => node.props.className === 'sp-row-value')
+  .map(node => String(node.props.children))
+  .find(text => text.includes('个 MCP'))
+const rowMcpGhost = Number(/^(\d+) 个 MCP/u.exec(ghostRowText)?.[1])
+
+const ghostRow = hosts.find(node => node.props.className === 'sp-row-chevron' &&
+  String(node.props['aria-label'] ?? '').includes('日常'))
+if (ghostRow === undefined) throw new Error('找不到日常的编辑箭头')
+ghostRow.props.onClick({ stopPropagation() {} })
+renderTree(tree)
+await settle(tree)
+
+const groupTexts = hosts
+  .filter(node => node.props.className === 'sp-group-text')
+  .map(node => String(node.props.children))
+const mcpGroupText = groupTexts.find(text => text.startsWith('MCP 服务器'))
+// 标题形如 `MCP 服务器（6 / 18）`
+const titlePicked = Number(/（(\d+) \//u.exec(mcpGroupText)?.[1])
+
+const ghostMcpSwitches = switches.filter(s => String(s.label ?? '').endsWith('的 MCP 开关'))
+const ghostMcpOn = ghostMcpSwitches.filter(s => s.checked === true)
+const ghostHasGhostSwitch = ghostMcpSwitches.some(s => String(s.label ?? '').startsWith(GHOST))
+
+console.log('\n=== 第二轮：白名单里带一个上游不存在的名字（' + GHOST + '）')
+console.log('  一级页行尾:', ghostRowText)
+console.log('  二级页标题:', mcpGroupText)
+console.log('  亮着的 MCP 开关:', ghostMcpOn.length, '个')
+console.log('  幽灵名字有没有开关:', ghostHasGhostSwitch ? '有（不该有）' : '没有')
+
+const e1 = rowMcpGhost === titlePicked
+const e2 = titlePicked === ghostMcpOn.length
+const e3 = ghostHasGhostSwitch === false
+console.log(`[E1] 一级页 ${rowMcpGhost} == 二级页标题 ${titlePicked} → ${e1 ? 'PASS' : 'FAIL'}`)
+console.log(`[E2] 二级页标题 ${titlePicked} == 亮着的开关 ${ghostMcpOn.length} → ${e2 ? 'PASS' : 'FAIL'}`)
+console.log(`[E3] 上游不存在的名字没有开关 → ${e3 ? 'PASS' : 'FAIL'}`)
+
+// ── 5. 写回必须按上游对账：点一下开关，落盘的数组里不能带幽灵 ────────────
+const firstSwitch = ghostMcpSwitches.find(s => s.checked === true)
+if (firstSwitch === undefined) throw new Error('找不到一个亮着的 MCP 开关')
+firstSwitch.onChange()
+await new Promise(resolve => setTimeout(resolve, 30))
+
+const write = writes.find(entry => entry.url.endsWith('/update'))
+const writtenMcp = Array.isArray(write?.body?.mcp) ? write.body.mcp : undefined
+const fOk = writtenMcp !== undefined && !writtenMcp.includes(GHOST)
+console.log(`[F] 写回的 mcp 数组：${writtenMcp === undefined ? '（没有写回）' : JSON.stringify(writtenMcp)}`)
+console.log(`    不含幽灵 → ${fOk ? 'PASS' : 'FAIL'}`)
+
+const allPassed = passed && e1 && e2 && e3 && fOk
+console.log('\n' + (allPassed ? 'PASS 两级页面的数字与开关全部一致' : 'FAIL 仍有数字与开关对不上'))
+process.exitCode = allPassed ? 0 : 1
 await fiber.dispose()
