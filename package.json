@@ -1,8 +1,29 @@
 {
   "name": "dsh-scene-presets",
-  "version": "0.1.0",
-  "private": true,
+  "version": "1.0.0",
   "description": "场景预设：把「基础工具 + MCP 服务器子集 + 技能子集」定义成一套可复用的场景，按会话选用，新会话前和会话中都能切换。",
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "cordis",
+    "plugin",
+    "bundle",
+    "mcp",
+    "skills",
+    "scene",
+    "preset",
+    "profile"
+  ],
+  "author": "lsl-gh",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lsl-gh/dsh-scene-presets.git"
+  },
+  "homepage": "https://github.com/lsl-gh/dsh-scene-presets#readme",
+  "bugs": {
+    "url": "https://github.com/lsl-gh/dsh-scene-presets/issues"
+  },
   "type": "module",
   "main": "index.js",
   "exports": {
@@ -22,6 +43,9 @@
     "docs",
     "icon.svg"
   ],
+  "engines": {
+    "dsh": "^0.2.3-alpha.4"
+  },
   "dsh": {
     "id": "scene-presets",
     "name": "场景预设",
@@ -38,6 +62,5 @@
         "@deepseek-ai/dsh-client-ui-conversation"
       ]
     }
-  },
-  "license": "MIT"
+  }
 }

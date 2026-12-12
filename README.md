@@ -25,6 +25,24 @@ DSH 默认把**所有** MCP 服务器的工具定义和**所有**技能目录挂
 
 ## 安装
 
+### 从插件市场（推荐）
+
+本插件已发布到 npm，并收录在 [Open Plugin Market](https://dshopen.org/)：
+
+1. DSH → **插件** → **实验性插件** → 打开「自定义插件市场」
+2. **插件** → **发现** → **添加索引源** → 粘贴 `https://dshopen.org/index.json`
+3. 在「发现」里搜 `scene presets` → **安装**
+
+也可以直接用命令行装：
+
+```bash
+dsh plugin --profile desktop add dsh-scene-presets
+```
+
+需要 DSH `^0.2.3-alpha.4`（见 `package.json` 的 `engines.dsh`）。
+
+### 从本地目录（开发用）
+
 插件装在 DSH 的 profile 里。把本仓库放到任意目录，然后让 profile 引用它：
 
 ```yaml

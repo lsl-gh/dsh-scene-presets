@@ -175,3 +175,28 @@
 - **代码状态**: 待提交
 - **状态**: ✅完成
 - **下一步**: 用户重启 DSH 后确认「重启保留」与「确认后立刻能输入」
+
+## [P8]-lead-20261212-2024 开源与上架准备 — 2026-12-12 20:24 开始
+- **执行者**: lead（机器：cachyos-x8664）
+- **目标**: 需求 `08-market-prep.md`（仓库可审阅、包可发布、上架材料就绪）
+- **上下文**: 用户「开源插件到 github，并上架 dsh 插件市场」。仓库已公开，但包还是 `private: true`、缺元数据
+- **进展**:
+  1. 调研市场：dshopen.org 是社区索引，提交走 `polang233/dsh-plugin-index` 的 issue 模板；收录要 公开源码+LICENSE+`dsh.bundle.patch` 在包内+（npm 公开发布 或 固定 40 位 commit）+`engines.dsh`
+  2. 用 `cordis_inspect` 核实 `connection` 服务成员：本版只有 `admit()` / `authentication`，**没有** `requestRejection`；再看 `WebServer.authorize`，未声明 `auth` 的路由默认 `required`（无 peer 就 401/503），所以我们的接口已在宿主认证之后 —— 审核清单那一条不适用，写进申请说明
+  3. 补 package.json 元数据、去 `private`、version 1.0.0、`engines.dsh: ^0.2.3-alpha.4`
+  4. `npm pack --dry-run` 校验：30 个文件、95.6 kB，含全部运行文件与 DETAIL/icon/locale/LICENSE，不含 test/
+  5. README 补市场安装；写 `market-submission.md`（可直接粘贴的申请）
+- **验证**:
+  ```
+  npm pkg get license engines version   # MIT / {dsh: '^0.2.3-alpha.4'} / 1.0.0
+  npm pack --dry-run                    # 清单逐项对照通过
+  node --check client.js index.js scene-file.js
+  node test/panel-refresh.mjs ; counts-consistent ; scene-behavior   # 全 PASS
+  ```
+- **决策与坑**:
+  - `engines.dsh` 必须写 `^0.2.3-alpha.4`（带预发布后缀）；写 `^0.2.3` 会拒掉当前运行版本 —— 文档点名的错误写法，实测版本由 `cordis_inspect` 的 `Runtime.getVersion` 取。
+  - 发布包 `files` 里保留 `docs`（其中 `DETAIL.md` 是 `meta.detail` 指向的详情页），但 `test/` 不进包。
+  - **受阻**：本机 `npm whoami` = `ENEEDAUTH`，`gh` 未安装，也没有 GitHub token；公开发布与开 issue 都需要用户身份。已在 plan 标 `[ ]` 并写进 review 遗留。
+- **代码状态**: 待提交
+- **状态**: ✅完成（除发布动作本身）
+- **下一步**: 用户选定路线（npm 发布 / 固定 commit）后执行发布 + 提交 issue

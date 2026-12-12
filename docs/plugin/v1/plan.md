@@ -78,3 +78,14 @@
 - [x] 删掉写死全量清单的 `mcp.yaml`（移到 `.removed-mcp.yaml.bak`，不被场景扫描）—— 验收：`grep -n "^mcp:" ~/.dsh/scene-presets/*.yaml` 对 mcp 场景无输出
 - [x] 测试脚手架补：`commands` 捕获、`agent`/`boundary` 覆写、`inventory` 可为函数、`onWrite` 观察；汇总移到所有断言之后（否则新断言不计入退出码）—— 验收：`scene-behavior` 23 项、退出码 0
 - [x] 文档同步：「全部」→「无」（README / DETAIL）、README 补「没选预设时输入框是锁的」—— 验收：`grep -n "内置「全部」" README.md docs/DETAIL.md` 无输出
+
+## P8 — 开源与上架准备（`08-market-prep.md`）
+
+- [x] 调研市场规则：索引/提交入口/收录要求/审核高频退回项 —— 验收：`08-market-prep.md` §3 五条事实各有出处
+- [x] 核实「本机接口认证」一项不适用 —— 验收：`cordis_inspect` 查 `connection` 服务只有 `admit`/`authentication`，无 `requestRejection`；`WebServer.authorize` 对未声明 `auth` 的路由默认 `required`
+- [x] `package.json` 补齐可发布元数据（去 `private`、repository/homepage/bugs/keywords/author、`engines.dsh: ^0.2.3-alpha.4`、version 1.0.0）—— 验收：`npm pkg get license engines version` 三项正确，`private` 为空
+- [x] `npm pack --dry-run` 校验发布包 —— 验收：40 项内清单含 index/client/scene-file/patch/locale/DETAIL/icon/LICENSE/README，且不含 `test/`
+- [x] README 补「从插件市场安装」与版本要求 —— 验收：README「安装」节含 Discover 步骤与 `dsh plugin add`
+- [x] 写可直接粘贴的收录申请 `docs/plugin/v1/market-submission.md` —— 验收：含插件地址、中英说明、engines、许可证、认证说明
+- [x] 三条测试 + `node --check` 无回归 —— 验收：退出码 0
+- [ ] 发布：npm 公开发布 **或** 固定 commit —— **受阻**：本机 `npm whoami` 为 `ENEEDAUTH`，`gh` 未安装；需用户登录 npm 或改用固定提交路线（见 review 的遗留一节）
