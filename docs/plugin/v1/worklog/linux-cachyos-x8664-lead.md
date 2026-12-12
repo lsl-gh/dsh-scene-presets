@@ -207,3 +207,14 @@
   超时后回落到 `Username:` 交互提示并 `exit 1`。结论：**这一步必须由用户在自己的终端做**。
 - 已完成的预备验证：`npm publish --dry-run --registry=https://registry.npmjs.org/` 通过
   （`+ dsh-scene-presets@1.0.0`，32 个文件 100.1 kB），只差登录。
+
+### P8 追加：npm 账户被临时冻结，发布暂停（2026-12-12 21:05）
+- 用户在 npm 上用了 recovery code，触发「72 小时安全封禁」：期间不能发布包、不能建 token、
+  不能改账号设置。故 **npm 发布这条路 72 小时内不可行**。
+- 顺带查清用户下载的 `npm_recovery_codes (3).txt`：324 字节、5 行、每行 64 位十六进制 ——
+  不是 npm 恢复码形态（短、带连字符），直接粘贴必然 `Invalid recovery code`。
+  已告知，不再尝试。
+- 待命动作（一行即可启动）：改用**固定提交**收录。远端 `main` 已确认 = `db1e553`
+  （此前一次 worklog 提交漏推，已补推并用 `git ls-remote` 核对）。
+  收录申请文案见 `market-submission.md`；市场查重结果：1672 条里无 `dsh-scene*` 同名。
+- **状态**: ⛔ 受阻（等待用户决定是否走固定提交，或等封禁结束再发 npm）
