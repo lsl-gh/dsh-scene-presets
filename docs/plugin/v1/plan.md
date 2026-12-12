@@ -67,3 +67,14 @@
 - [x] 上游新增的 MCP 默认关、但面板必须有开关 —— 验收：`[G5a]` 有开关且为关、`[G5b]` 打开后写进白名单
 - [x] README 补 `!` 排除语法与四条踩坑 —— 验收：`grep -n '"!pinnote-prototype"' README.md` 有输出
 - [x] 插件重载无 warning —— 验收：`plugin_manager set_plugin` 返回 `application: applied`
+
+## P7 — 无预设与即时切换（`07-no-preset.md`）
+
+- [x] 反馈循环先红：`[G4c]` 复现「确认放弃后仍锁着」—— 把 `currentId` 退回只信投影，输出 `FAIL 现在={"reason":"请先选择场景预设…"}`、按钮「选择场景」，与用户报障一致
+- [x] 内置 `all` 改名「无」，描述改为「屏蔽不生效」 —— 验收：`[G4d]` 按钮文字「无」
+- [x] 放弃预设改走 `mutate('switch', {id: 内置 id})`，删掉 opt-out 写入与 `optout` 路由；旧 opt-out 记录只读兼容读成 `all` —— 验收：`[G4b]` 请求是 `/switch` 且 `id=all`
+- [x] 闸门判定改 `currentId === null`，并把 `store.data` 纳入依赖；解锁前先读当前值，避免 `undefined === undefined` 早退 —— 验收：`[G4c]` 之前锁着=true 现在=null
+- [x] 移除 `turnBoundaryOf` 回合拦截 —— 验收：`[G6c]` 回合开着时不再返回「等它结束」（加回去则变红）
+- [x] 删掉写死全量清单的 `mcp.yaml`（移到 `.removed-mcp.yaml.bak`，不被场景扫描）—— 验收：`grep -n "^mcp:" ~/.dsh/scene-presets/*.yaml` 对 mcp 场景无输出
+- [x] 测试脚手架补：`commands` 捕获、`agent`/`boundary` 覆写、`inventory` 可为函数、`onWrite` 观察；汇总移到所有断言之后（否则新断言不计入退出码）—— 验收：`scene-behavior` 23 项、退出码 0
+- [x] 文档同步：「全部」→「无」（README / DETAIL）、README 补「没选预设时输入框是锁的」—— 验收：`grep -n "内置「全部」" README.md docs/DETAIL.md` 无输出

@@ -67,11 +67,11 @@ const MCP_TOOL = /^mcp__([A-Za-z0-9_-]+)__/u
 const SCENE_RECORD = 'plugin:scene-presets/selected'
 
 /**
- * 「这个会话明确选择不使用场景预设」的记录类型。
+ * 上一轮用过的「明确放弃预设」记录类型 —— **只读兼容，不再写入**。
  *
- * 与 `SCENE_RECORD` 分开记，是为了不动前者的投影状态类型：那条投影的 state
- * 是「字符串或 null」，已经写进各台机器的投影缓存；把它改成对象就得升
- * `stateVersion`，等于把所有历史会话的场景清掉。两条独立事实用两条投影。
+ * 放弃预设现在就是选中内置的「无」场景：一条记录、一个概念。保留这个常量
+ * 只是为了让上一轮已写下该记录的会话读回时等于「无」，而不是掉回「没有场景」
+ * 被闸门挡住。
  */
 const SCENE_OPT_OUT = 'plugin:scene-presets/opt-out'
 
@@ -119,29 +119,11 @@ const makeSceneProjection = modules => {
     init: () => null,
     apply: (state, event) => {
       const record = modules.pluginRecordOf(event)
+      // 老的 opt-out 记录 = 选「无」。读成同一个状态，历史会话因此不会被闸门挡住。
+      if (record?.type === SCENE_OPT_OUT) return BUILTIN_ALL.id
       if (record?.type !== SCENE_RECORD) return state
       const parsed = recordSchema.safeParse(record.data)
       return parsed.success ? parsed.data.scene : state
-    },
-    wire: { viewSchema: stateSchema, view: state => state },
-    stateVersion: 1,
-  }
-}
-
-/** 会话日志里「明确放弃场景预设」的投影：一旦写下就是 true，只增不减。 */
-const makeOptOutProjection = modules => {
-  const { z } = modules
-  const recordSchema = z.object({ optedOut: z.boolean() }).strict()
-  const stateSchema = z.boolean()
-  return {
-    key: 'sceneOptOut',
-    stateSchema,
-    init: () => false,
-    apply: (state, event) => {
-      const record = modules.pluginRecordOf(event)
-      if (record?.type !== SCENE_OPT_OUT) return state
-      const parsed = recordSchema.safeParse(record.data)
-      return parsed.success ? parsed.data.optedOut : state
     },
     wire: { viewSchema: stateSchema, view: state => state },
     stateVersion: 1,
@@ -167,8 +149,8 @@ const ROUTE = '/api/scene-presets'
  */
 const BUILTIN_ALL = Object.freeze({
   id: 'all',
-  name: '全部',
-  description: '不裁剪：profile 里的 MCP 服务器与全部技能都可用。',
+  name: '无',
+  description: '不使用预设：屏蔽不生效，所有 MCP 工具与全部技能都可用。',
   order: -100,
   builtin: true,
   mcp: undefined,
@@ -956,10 +938,10 @@ export function apply(ctx, config = {}) {
   const switchScene = async (agent, id) => {
     const scene = scenes.get(checkId(id))
     if (scene === undefined) throw new Error(`没有场景 ${id}`)
-    const boundary = safe(() => ctx.agents.turnBoundaryOf(agent.session))
-    if (boundary?.openTurnStartSeq !== null && boundary?.openTurnStartSeq !== undefined) {
-      throw new Error('当前回合还在跑，等它结束再切场景')
-    }
+    // 会话运行中也允许切换：`recompute` 走的是 `agentCtx.tools.restrict(...)`，
+    // 与 DSH 自己在会话内增删/开关 MCP 是同一条「作用域内工具面变更」路径，
+    // 不是重启会话。本轮已发出的工具定义不变，变更从下一轮生效 —— 这也正是
+    // DSH 自己的行为，所以这里不再拦「等回合结束」。
     // 界面可能在 `agent/created` 之前就点「应用」（插件热重载后尤其常见），
     // 所以这里补一次登记，而不是直接报「还没登记」。
     const state = registerSession(agent.id)
@@ -972,23 +954,6 @@ export function apply(ctx, config = {}) {
     shippedModules(ctx).appendPluginRecord(agent.session, SCENE_RECORD, { scene: scene.id })
     recompute(agent.id, state)
     return scene.id
-  }
-
-  /**
-   * 明确放弃场景预设（用户已经过二次确认）。
-   *
-   * 同时把会话的场景清掉：两者是互斥状态，留着旧场景会让「已放弃」名不副实。
-   * 记进会话日志，重启后不再打扰 —— 与场景选择同一条持久化路径。
-   */
-  const optOutScene = async sessionId => {
-    const agent = safe(() => ctx.agents.get(sessionId))
-    if (agent === undefined) throw new Error(`没有会话 ${sessionId}，先打开它`)
-    const state = registerSession(sessionId)
-    state.sceneId = undefined
-    state.signature = undefined
-    shippedModules(ctx).appendPluginRecord(agent.session, SCENE_OPT_OUT, { optedOut: true })
-    recompute(sessionId, state)
-    return inventory(sessionId)
   }
 
   /** `/scene` 命令。 */
@@ -1013,22 +978,16 @@ export function apply(ctx, config = {}) {
   // ── 会话生命周期 ────────────────────────────────────────────
   // 场景投影：恢复会话时能读回它选了哪个场景。
   let sceneProjection
-  let optOutProjection
   ctx.inject(['sessionProjections'], scope => {
     scope.effect(() => {
       let disposed = false
       const modules = shippedModules(ctx)
-      Promise.all([
-        scope.sessionProjections.register(makeSceneProjection(modules)),
-        scope.sessionProjections.register(makeOptOutProjection(modules)),
-      ]).then(([sceneHandle, optOutHandle]) => {
+      Promise.resolve(scope.sessionProjections.register(makeSceneProjection(modules))).then(sceneHandle => {
         if (disposed) {
           void sceneHandle.dispose()
-          void optOutHandle.dispose()
           return
         }
         sceneProjection = sceneHandle
-        optOutProjection = optOutHandle
         // 投影就绪后，把已经登记的会话按日志里的场景重算一次。
         for (const [id, state] of sessions) {
           if (state.sceneId !== undefined) continue
@@ -1192,7 +1151,6 @@ export function apply(ctx, config = {}) {
           await switchScene(agent, body.id)
           return json(await inventory(body.sessionId))
         }
-        if (action === 'optout') return json(await optOutScene(body.sessionId))
         return json({ error: `未知操作：${action}` }, 404)
       } catch (error) {
         return json({ error: error.message }, 400)
@@ -1208,7 +1166,7 @@ export function apply(ctx, config = {}) {
           requestBody: 'buffered',
           fetch: request => dispatch(request, ''),
         }),
-        ...['create', 'update', 'delete', 'export', 'switch', 'optout'].map(action => scope.connection.fetch.register({
+        ...['create', 'update', 'delete', 'export', 'switch'].map(action => scope.connection.fetch.register({
           path: `${ROUTE}/${action}`,
           methods: ['POST'],
           requestBody: 'buffered',

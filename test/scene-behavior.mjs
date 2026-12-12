@@ -140,14 +140,38 @@ const check = (label, ok, detail = '') => {
 
 // ── 需求 06：自动关闭 / 投影还原 / 发送闸门 / 放弃需要确认 / 新 MCP 有开关 ──
 {
-  const faces = { scenePreset: { value: null }, sceneOptOut: { value: false } }
-  const faceOf = key => ({
-    getSnapshot: () => faces[key]?.value ?? (key === 'sceneOptOut' ? false : null),
+  const faces = { scenePreset: { value: null } }
+  const faceOf = key => (faces[key] === undefined ? undefined : {
+    getSnapshot: () => faces[key].value,
     subscribe: () => () => {},
   })
+  /**
+   * 假的 composer 阻塞登记：按真实实现的语义（按 reason 去重、storeFor 给快照），
+   * 否则「解锁后仍然锁着」这类缺陷在假实现里根本复现不出来。
+   */
+  const makeBlocks = () => {
+    const stores = new Map()
+    const blocks = {
+      calls: [],
+      storeFor(sessionId) {
+        if (!stores.has(sessionId)) {
+          stores.set(sessionId, { value: undefined, getSnapshot() { return this.value } })
+        }
+        return stores.get(sessionId)
+      },
+      set(sessionId, block) {
+        const store = this.storeFor(sessionId)
+        if (store.getSnapshot()?.reason === block?.reason) return
+        blocks.calls.push({ sessionId, block })
+        store.value = block
+      },
+    }
+    return blocks
+  }
+  const blocks = makeBlocks()
   const fakes = {
     sessions: { binding: () => ({ session: { projections: { faceOf } } }) },
-    conversation: { blocks: { calls: [], set(sessionId, block) { this.calls.push({ sessionId, block }) } } },
+    conversation: { blocks },
   }
 
   const buildWith = async (overrides = {}) => ({
@@ -177,40 +201,53 @@ const check = (label, ok, detail = '') => {
 
   // G3：没有场景 → 锁；有场景 → 解锁
   faces.scenePreset.value = null
-  fakes.conversation.blocks.calls.length = 0
   const ui3 = await createClient({ inventory: await buildWith({ currentScene: null }), fakes })
   await ui3.settle()
-  const locked = fakes.conversation.blocks.calls.at(-1)
-  check('G3a', locked?.block !== undefined && String(locked.block.reason).includes('场景'), JSON.stringify(locked?.block ?? null))
+  check('G3a', blocks.storeFor('session-test').getSnapshot()?.reason?.includes('场景') === true,
+    JSON.stringify(blocks.storeFor('session-test').getSnapshot() ?? null))
 
   faces.scenePreset.value = 'wild'
   const ui4 = await createClient({ inventory: await buildWith({ currentScene: null }), fakes })
   await ui4.settle()
-  const unlocked = fakes.conversation.blocks.calls.at(-1)
-  check('G3b', unlocked?.block === undefined, JSON.stringify(unlocked?.block ?? null))
-
-  // G4：放弃预设必须先过二次确认
+  check('G3b', blocks.storeFor('session-test').getSnapshot() === undefined,
+    JSON.stringify(blocks.storeFor('session-test').getSnapshot() ?? null))
   faces.scenePreset.value = null
-  fakes.conversation.blocks.calls.length = 0
-  const ui5 = await createClient({ inventory: await buildWith({ currentScene: null }), fakes })
+
+  // G4：不使用预设 = 切到内置「无」；确认后必须真的解锁
+  const noneId = (await listScenes()).find(scene => scene.id === 'all')?.id
+  let chosen = null
+  const baseForG4 = await buildWith()
+  const blocks4 = makeBlocks()
+  const fakes4 = { ...fakes, conversation: { blocks: blocks4 } }
+  const ui5 = await createClient({
+    inventory: () => ({ ...baseForG4, currentScene: chosen }),
+    fakes: fakes4,
+    // 服务端收到 switch 之后，「当前场景」就变成了它 —— 模拟真实响应。
+    onWrite: entry => { if (entry.url.endsWith('/switch')) chosen = entry.body.id },
+  })
   await ui5.settle()
+  const lockedBefore = blocks4.storeFor('session-test').getSnapshot() !== undefined
   ui5.click(node => node.props.className === 'sp-trigger')
   await ui5.settle()
-  const optOutButton = ui5.find(node => node.props.className === 'sp-link' && String(node.props.children) === '不设置预设')
-  if (optOutButton === undefined) throw new Error('找不到「不设置预设」入口')
+  const optOutButton = ui5.find(node => node.props.className === 'sp-link' && String(node.props.children) === '不使用预设')
+  if (optOutButton === undefined) throw new Error('找不到「不使用预设」入口')
   optOutButton.props.onClick()
   ui5.render()
   await ui5.settle()
   const dialogText = ui5.all(node => node.props.className === 'sp-dialog-text').map(node => String(node.props.children)).join('')
-  check('G4a', dialogText.includes('不使用场景预设'), dialogText.slice(0, 40) || '（没出确认框）')
+  check('G4a', dialogText.includes('切到「无」'), dialogText.slice(0, 40) || '（没出确认框）')
 
-  // 确认之后才写 optout 记录
-  const confirm = ui5.find(node => node.props.className === 'sp-btn' && String(node.props.children) === '确认不使用')
+  const confirm = ui5.find(node => node.props.className === 'sp-btn' && String(node.props.children) === '确认切到「无」')
   if (confirm === undefined) throw new Error('找不到确认按钮')
   confirm.props.onClick()
-  await new Promise(resolve => setTimeout(resolve, 40))
-  const optOutWrite = ui5.writes.find(entry => entry.url.endsWith('/optout'))
-  check('G4b', optOutWrite !== undefined && optOutWrite.body.sessionId === 'session-test', JSON.stringify(optOutWrite?.body ?? null))
+  await new Promise(resolve => setTimeout(resolve, 60))
+  ui5.render()
+  await ui5.settle()
+  const switchWrite = ui5.writes.find(entry => entry.url.endsWith('/switch'))
+  check('G4b', switchWrite?.body?.id === noneId, JSON.stringify(switchWrite?.body ?? null))
+  check('G4c', lockedBefore && blocks4.storeFor('session-test').getSnapshot() === undefined,
+    `之前锁着=${lockedBefore} 现在=${JSON.stringify(blocks4.storeFor('session-test').getSnapshot() ?? null)}`)
+  check('G4d', ui5.triggerLabel() === '无', `按钮文字「${ui5.triggerLabel()}」`)
 
   // G5：上游新增的 MCP 默认关，但面板里必须有它的开关
   faces.scenePreset.value = 'wild'
@@ -225,6 +262,32 @@ const check = (label, ok, detail = '') => {
   check('G5b', mcpPayload.includes('brand-new-mcp'), JSON.stringify(mcpPayload))
 }
 
+
+// ── 需求 07 D：会话运行中也能切换 ─────────────────────────────
+{
+  const fakeAgent = {
+    id: 's1',
+    session: {},
+    ctx: { tools: { getAll: () => [], restrict: () => () => {} }, effect: () => () => {} },
+  }
+  // 回合开着（openTurnStartSeq 非空）时也允许切。
+  const midTurn = await bootHost({ home, servers, sceneDir, agent: fakeAgent, boundary: { openTurnStartSeq: 5 } })
+  const command = midTurn.commands.get('scene')
+  check('G6a', command !== undefined, '注册了 /scene 命令')
+
+  // 先确认命令真的跑起来了：不存在的场景应当报「没有场景」。
+  const bogus = await command.handler({ agent: fakeAgent, rawInput: 'no-such-scene' })
+  check('G6b', bogus.kind === 'error' && String(bogus.text).includes('没有场景'), String(bogus.text).slice(0, 60))
+
+  // 真正要断言的：不会被「等回合结束」挡掉。
+  // 这一条只能断到「不是被闸门拒绝」——写会话日志需要真实 Session 对象，
+  // 探针里没有，所以它会因为落盘失败而报别的错。
+  const mid = await command.handler({ agent: fakeAgent, rawInput: 'wild' })
+  check('G6c', String(mid.text ?? '').includes('等它结束') === false, String(mid.text ?? '').slice(0, 80))
+  await midTurn.fiber.dispose()
+}
+
+// 汇总必须放在**所有**断言之后，否则后加的断言不计入退出码（等于白写）。
 const failed = results.filter(entry => entry.ok === false)
 console.log(`\n${failed.length === 0 ? 'PASS' : `FAIL ${failed.length} 项`}（共 ${results.length} 项）`)
 process.exitCode = failed.length === 0 ? 0 : 1

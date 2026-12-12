@@ -64,7 +64,7 @@ export function skillNames(home) {
  * @param servers 假的 `mcpManager.list()`；省略则读 profile。
  * @param sceneDir 场景目录；省略则用用户的真实目录（只读场景可以这样）。
  */
-export async function bootHost({ home, profile = 'desktop', servers, sceneDir, skills = [] } = {}) {
+export async function bootHost({ home, profile = 'desktop', servers, sceneDir, skills = [], agent, boundary } = {}) {
   const require = requireShipped()
   const { Context, Service } = require('@deepseek-ai/cordis')
 
@@ -87,17 +87,22 @@ export async function bootHost({ home, profile = 'desktop', servers, sceneDir, s
   class AP extends Service { constructor(c) { super(c, 'agentPresets') } presetForSession() { return 'standard' } }
   class Agents extends Service {
     constructor(c) { super(c, 'agents') }
-    get() { return undefined }
-    list() { return [] }
-    turnBoundaryOf() { return { openTurnStartSeq: null } }
+    get() { return agent }
+    list() { return agent === undefined ? [] : [agent] }
+    turnBoundaryOf() { return boundary ?? { openTurnStartSeq: null } }
   }
-  new Mcp(ctx); new SP(ctx); new Tools(ctx); new Skills(ctx); new AP(ctx); new Agents(ctx)
+  const commands = new Map()
+  class Commands extends Service {
+    constructor(c) { super(c, 'commands') }
+    register(command) { commands.set(command.name, command); return () => {} }
+  }
+  new Mcp(ctx); new SP(ctx); new Tools(ctx); new Skills(ctx); new AP(ctx); new Agents(ctx); new Commands(ctx)
 
   const plugin = await import(`file://${join(repo, 'index.js')}`)
   const fiber = ctx.plugin(plugin.default ?? plugin, sceneDir === undefined ? {} : { dir: sceneDir })
   await Promise.resolve(fiber)
   await new Promise(resolve => setTimeout(resolve, 900))
-  return { ctx, fiber, tool, servers: listed }
+  return { ctx, fiber, tool, servers: listed, commands }
 }
 
 /**
@@ -106,7 +111,7 @@ export async function bootHost({ home, profile = 'desktop', servers, sceneDir, s
  * `useSyncExternalStore` 是真的实现（订阅 + 读快照），因为生产代码要用它
  * 订阅会话投影 —— 在测试里假装它不存在，就等于不测那条通道。
  */
-export async function createClient({ inventory, fakes = {} }) {
+export async function createClient({ inventory, fakes = {}, onWrite }) {
   const store = new Map()
   let current = null
   let pending = []
@@ -233,9 +238,14 @@ export async function createClient({ inventory, fakes = {} }) {
   }
   globalThis.URL = { createObjectURL: () => 'blob:x', revokeObjectURL() {} }
   globalThis.Blob = class {}
+  const currentInventory = () => (typeof served === 'function' ? served() : served)
   globalThis.fetch = async (url, init) => {
-    if (init?.body !== undefined) writes.push({ url: String(url), body: JSON.parse(init.body) })
-    return { ok: true, headers: { get: () => 'application/json' }, json: async () => served }
+    if (init?.body !== undefined) {
+      const entry = { url: String(url), body: JSON.parse(init.body) }
+      writes.push(entry)
+      onWrite?.(entry)
+    }
+    return { ok: true, headers: { get: () => 'application/json' }, json: async () => currentInventory() }
   }
 
   const primitives = new Proxy({}, {

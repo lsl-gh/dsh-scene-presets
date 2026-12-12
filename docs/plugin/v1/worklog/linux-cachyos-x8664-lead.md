@@ -143,3 +143,35 @@
 - **代码状态**: 待提交
 - **状态**: ✅完成
 - **下一步**: 用户重启 DSH 后确认「重启保留场景」实测（本机无法在不打断当前会话的前提下验证）
+
+## [P7]-lead-20261212-1947 无预设语义 + 修复「放弃后仍锁输入框」+ 会话内切换 — 2026-12-12 19:47 开始
+- **执行者**: lead（机器：cachyos-x8664）
+- **目标**: 需求 `07-no-preset.md`（A 不写死 / B 无预设 / C 修 bug / D 回合内切换）
+- **上下文**: 用户新开窗口实测「选择不使用预设之后还是不能输入内容」，并要求与 DSH 的会话内切换行为一致
+- **进展**:
+  1. 先列 4 个可证伪假设定位 C：H1 闸门只由投影订阅重算而投影面拿不到；H2 `/optout` 请求失败；H3 `set(undefined)` 命中 `undefined === undefined` 早退；H4 写错实例。判定 H1 成立、H3 是潜伏缺陷
+  2. B：内置 `all` 改名「无」；放弃预设改成一次普通 `switch`；删掉 opt-out 写入/路由/投影，旧记录只读读成 `all`
+  3. C：`currentId = 投影 ?? HTTP`，`store.data` 进 effect 依赖；解锁前先读当前值，只在变化时写
+  4. D：删除 `turnBoundaryOf` 拦截（`recompute` 就是 `agentCtx.tools.restrict`，与 DSH 会话内开关 MCP 同类）
+  5. A：`mcp.yaml` 整份移走（`~/.dsh/scene-presets/.removed-mcp.yaml.bak`，后缀不是 `.yaml` 所以不被扫描）
+- **验证**:
+  ```
+  ELECTRON_RUN_AS_NODE=1 /opt/dsh-desktop/dsh-desktop test/scene-behavior.mjs    # 23 项全 PASS
+  ELECTRON_RUN_AS_NODE=1 /opt/dsh-desktop/dsh-desktop test/counts-consistent.mjs  # PASS
+  node test/panel-refresh.mjs                                                     # PASS
+  node --check client.js index.js scene-file.js                                   # 全过
+  ```
+  反向验证：
+  | 退回什么 | 变红的断言 | 用户能看到的现象 |
+  |---|---|---|
+  | `currentId` 只信投影 | `[G4c] FAIL 现在={"reason":"请先选择场景预设…"}` + `[G4d]「选择场景」` | 正是本次报障「放弃后还是不能输入」 |
+  | 把 `turnBoundaryOf` 拦截加回 | `[G6c] FAIL 当前回合还在跑，等它结束再切场景` | 回合内切不动 |
+- **决策与坑**:
+  - 「不使用预设」不再有独立状态：它就是内置「无」，一条会话记录。上一轮那套 opt-out 投影/路由全部删除，只保留只读兼容。
+  - 闸门必须同时信「投影」和「HTTP 快照」：投影面偶尔拿不到，只信它就会出现「刚切完场景仍锁着」——就是这次的 bug。
+  - 登记表按 `reason` 去重，`set(id, undefined)` 在已为空时会 `undefined === undefined` 早退，所以解锁前先读一次再写。
+  - 坑：测试汇总原先写在文件中间，后加的 G6 断言不计入退出码（等于白写）。汇总必须放最后。
+  - 坑：G6 一开始用不存在的场景名，报的是「没有场景」，断言等于空断；改用存在的场景后才真正越过闸门（现在报 `Receiver must be an instance of class Session`，即已走到写日志）。
+- **代码状态**: 待提交
+- **状态**: ✅完成
+- **下一步**: 用户重启 DSH 后确认「重启保留」与「确认后立刻能输入」

@@ -1144,7 +1144,7 @@ window.__ModuleLoader__.load({
       return { data, error, busy, mutate, refresh, setError }
     }
 
-    function ScenePanel({ sessionId, store, currentId, optedOut, onClose }) {
+    function ScenePanel({ sessionId, store, currentId, noPresetId, onClose }) {
       const { data, error, busy, mutate, setError } = store
       const [optionsFor, setOptionsFor] = useState(undefined)
       const [pendingDelete, setPendingDelete] = useState(undefined)
@@ -1259,12 +1259,14 @@ window.__ModuleLoader__.load({
             : pendingOptOut
               ? h(ConfirmDialog, {
                   key: 'opt-out',
-                  text: '不设置场景预设，这个会话就按「全部」跑：所有 MCP 服务器的工具与全部技能都会开放，'
-                    + '工具定义与上下文会明显变大，也更难让模型挑对工具。确认不使用场景预设？',
-                  confirmLabel: '确认不使用',
+                  text: '不使用场景预设 = 切到内置的「无」：屏蔽不生效，所有 MCP 工具与全部技能都会开放，'
+                    + '工具定义与上下文会明显变大，也更难让模型挑对工具。确认切到「无」？',
+                  confirmLabel: '确认切到「无」',
                   onConfirm: () => {
                     setPendingOptOut(false)
-                    void mutate('optout', { sessionId })
+                    // 放弃预设就是一次普通的场景选择：写同一条会话记录，
+                    // 「记住选择」和「重启后仍然是它」因此天然成立。
+                    void mutate('switch', { sessionId, id: noPresetId })
                     onClose?.()
                   },
                   onCancel: () => setPendingOptOut(false),
@@ -1309,14 +1311,12 @@ window.__ModuleLoader__.load({
         }),
         h('div', { key: 'foot', className: 'sp-foot' },
           h('span', undefined, '点一行即应用 · 右划重命名 · 左划删除'),
-          // 允许不用预设，但必须先知道后果。只在「还没选」时给这个入口。
+          // 还没选时，允许直接跳到「无」，但必须先看清后果。
           currentId === null || currentId === undefined
-            ? optedOut
-              ? h('span', { className: 'sp-foot-note' }, '本项目已选择不使用预设')
-              : h('button', {
-                  type: 'button', className: 'sp-link', disabled: busy,
-                  onClick: () => setPendingOptOut(true),
-                }, '不设置预设')
+            ? h('button', {
+                type: 'button', className: 'sp-link', disabled: busy || noPresetId === undefined,
+                onClick: () => setPendingOptOut(true),
+              }, '不使用预设')
             : null,
         ),
       ]
@@ -1339,46 +1339,38 @@ window.__ModuleLoader__.load({
      */
     const createSceneStateSource = (sessions, sessionId) => {
       let cache
-      const face = key => {
+      const face = () => {
         try {
-          return sessions.binding(sessionId)?.session.projections.faceOf(key)
-        } catch {
-          return undefined
-        }
-      }
-      const snapshot = key => {
-        try {
-          return face(key)?.getSnapshot()
+          return sessions.binding(sessionId)?.session.projections.faceOf('scenePreset')
         } catch {
           return undefined
         }
       }
       const read = () => {
-        const value = snapshot('scenePreset')
-        const sceneId = typeof value === 'string' ? value : null
-        const optedOut = snapshot('sceneOptOut') === true
-        if (cache === undefined || cache.sceneId !== sceneId || cache.optedOut !== optedOut) {
-          cache = { sceneId, optedOut }
+        let value
+        try {
+          value = face()?.getSnapshot()
+        } catch {
+          value = undefined
         }
+        const sceneId = typeof value === 'string' ? value : null
+        if (cache === undefined || cache.sceneId !== sceneId) cache = { sceneId }
         return cache
       }
       const subscribe = listener => {
-        const disposers = []
-        for (const key of ['scenePreset', 'sceneOptOut']) {
-          try {
-            const dispose = face(key)?.subscribe?.(listener)
-            if (typeof dispose === 'function') disposers.push(dispose)
-          } catch {
-            // 投影面还没就绪：按钮退回 HTTP 里的 `currentScene`。
-          }
+        try {
+          const dispose = face()?.subscribe?.(listener)
+          return typeof dispose === 'function' ? dispose : () => {}
+        } catch {
+          // 投影面还没就绪：按钮退回 HTTP 里的 `currentScene`（见调用处）。
+          return () => {}
         }
-        return () => { for (const dispose of disposers) dispose() }
       }
       return { read, subscribe }
     }
 
     /** 拿不到会话投影时的空状态：退回 HTTP 里那份 `currentScene`，不猜。 */
-    const EMPTY_SCENE_STATE = Object.freeze({ sceneId: null, optedOut: false })
+    const EMPTY_SCENE_STATE = Object.freeze({ sceneId: null })
 
     /** 读一次 + 跟着投影变。 */
     function useSceneState(source) {
@@ -1424,9 +1416,11 @@ window.__ModuleLoader__.load({
       const id = useId()
       const anchorStyle = { '--sp-anchor': `--sp-scene-${id.replace(/[^\w-]/g, '')}` }
 
-      // 投影优先（重启安全、随会话重放），HTTP 的 `currentScene` 作为空档回退。
+      // 当前场景 = 会话投影（重启安全、随会话重放）优先，HTTP 的 `currentScene` 兜底。
+      // 两个来源都要：投影面偶尔拿不到，只信投影会让「刚切完场景」仍然显示锁着。
       const currentId = view.sceneId ?? store.data?.currentScene ?? null
-      const optedOut = view.optedOut === true
+      // 内置「无」的 id 由 Host 给（`builtin: true` 那一条），客户端不写死。
+      const noPresetId = store.data?.scenes?.find(scene => scene.builtin === true)?.id
 
       // 没有场景就不让发消息。
       //
@@ -1436,11 +1430,23 @@ window.__ModuleLoader__.load({
         if (composerBlocks === undefined || sessionId === undefined) return
         // 清单还没拉回来时先别锁，否则页面每次加载都会闪一下「不能发消息」。
         if (store.data === undefined) return
-        const need = currentId === null && !optedOut
-        composerBlocks.set(sessionId, need
-          ? { reason: '请先选择场景预设：这个会话用哪些 MCP 与技能，定下来再发消息' }
-          : undefined)
-      }, [currentId, optedOut, sessionId, store.data])
+        const need = currentId === null
+        // 只在状态真的变了才写：登记表按 `reason` 去重，解锁时若当前已是空，
+        // 再写一次 `undefined` 会命中 `undefined === undefined` 早退。
+        const current = (() => {
+          try {
+            return composerBlocks.storeFor?.(sessionId)?.getSnapshot?.()
+          } catch {
+            return undefined
+          }
+        })()
+        if (need) {
+          const reason = '请先选择场景预设：这个会话用哪些 MCP 与技能，定下来再发消息'
+          if (current?.reason !== reason) composerBlocks.set(sessionId, { reason })
+        } else if (current !== undefined) {
+          composerBlocks.set(sessionId, undefined)
+        }
+      }, [currentId, sessionId, store.data])
       // 显示名字而不是 id：id 是文件名（中文名派生不出 slug 时会退化成
       // scene-xxxx），拿它当按钮文字等于把内部标识暴露给用户。
       const currentName = store.data?.scenes?.find(scene => scene.id === currentId)?.name ?? currentId
@@ -1478,7 +1484,7 @@ window.__ModuleLoader__.load({
                 'aria-label': '场景预设',
               },
                 h(ScenePanel, {
-                  sessionId, store, currentId, optedOut,
+                  sessionId, store, currentId, noPresetId,
                   onClose: () => setOpen(false),
                 }),
               ),
