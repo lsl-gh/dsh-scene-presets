@@ -89,3 +89,11 @@
 - [x] 写可直接粘贴的收录申请 `docs/plugin/v1/market-submission.md` —— 验收：含插件地址、中英说明、engines、许可证、认证说明
 - [x] 三条测试 + `node --check` 无回归 —— 验收：退出码 0
 - [ ] 发布：npm 公开发布 **或** 固定 commit —— **受阻**：本机 `npm whoami` 为 `ENEEDAUTH`，`gh` 未安装；需用户登录 npm 或改用固定提交路线（见 review 的遗留一节）
+
+## P9 — 场景状态「未知」不等于「没选」（`09-scene-state-unknown.md`）
+
+- [x] 建能变红的反馈循环：`[G7a]/[G7b]` —— 投影绑定未就绪 + 宿主 `currentSceneKnown:false` 时，按钮**不得**显示「选择场景」、`blocks` **不得**锁该会话 —— 验收：修复前输出 `FAIL`
+- [x] 宿主 `/api/scene-presets` 增 `currentSceneKnown`：`sessions` 有条目或能 `readLoggedScene` 出值 → 已知；否则 unknown —— 验收：探针里无活 Agent 时返回 `false`，登记后返回 `true`
+- [x] 客户端 `currentId` 三态化（`undefined`=unknown / `null`=没选 / id=已选），闸门只认 `=== null`；unknown 期间按钮不落「选择场景」—— 验收：`[G7a]/[G7b]` 转绿、`[G3a]`/`[G2]`/`[G3b]` 不变
+- [x] 反向验证：把客户端三态判定退回 `fromScene ?? fromHttp ?? null` → 只有 `[G7a]/[G7b]` 变红、`[G4c]` 仍绿（证明断言打在根因上且有判别力）
+- [x] 三条反馈循环全绿 + 插件重载 `applied` —— 验收：`panel-refresh` / `counts-consistent` / `scene-behavior` 退出码 0

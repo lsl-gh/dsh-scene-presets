@@ -64,7 +64,7 @@ export function skillNames(home) {
  * @param servers 假的 `mcpManager.list()`；省略则读 profile。
  * @param sceneDir 场景目录；省略则用用户的真实目录（只读场景可以这样）。
  */
-export async function bootHost({ home, profile = 'desktop', servers, sceneDir, skills = [], agent, boundary } = {}) {
+export async function bootHost({ home, profile = 'desktop', servers, sceneDir, skills = [], agent, boundary, loggedScene } = {}) {
   const require = requireShipped()
   const { Context, Service } = require('@deepseek-ai/cordis')
 
@@ -75,7 +75,8 @@ export async function bootHost({ home, profile = 'desktop', servers, sceneDir, s
   class Mcp extends Service { constructor(c) { super(c, 'mcpManager') } list() { return listed } }
   class SP extends Service {
     constructor(c) { super(c, 'sessionProjections') }
-    async register() { return { stateOf: () => null, dispose: async () => {} } }
+    // `loggedScene` = 会话日志里已记下的场景 id。`undefined` 表示读不回（冷启动）。
+    async register() { return { stateOf: () => loggedScene ?? null, dispose: async () => {} } }
   }
   let tool
   class Tools extends Service {
@@ -96,13 +97,29 @@ export async function bootHost({ home, profile = 'desktop', servers, sceneDir, s
     constructor(c) { super(c, 'commands') }
     register(command) { commands.set(command.name, command); return () => {} }
   }
-  new Mcp(ctx); new SP(ctx); new Tools(ctx); new Skills(ctx); new AP(ctx); new Agents(ctx); new Commands(ctx)
+  // `connection.fetch.register` 是界面读写场景的真实入口（见 index.js 的
+  // `scene-presets.routes`）。不提供它，HTTP 那一半就永远测不到 —— 而「场景状态
+  // 未知/已知」这个区分正是在那条路由的响应体里说出来的。
+  const routes = new Map()
+  class Conn extends Service {
+    constructor(c) {
+      super(c, 'connection')
+      this.fetch = {
+        register: ({ path, methods, fetch }) => {
+          routes.set(path, { methods, fetch })
+          return () => routes.delete(path)
+        },
+      }
+    }
+  }
+  new Mcp(ctx); new SP(ctx); new Tools(ctx); new Skills(ctx); new AP(ctx); new Agents(ctx)
+  new Commands(ctx); new Conn(ctx)
 
   const plugin = await import(`file://${join(repo, 'index.js')}`)
   const fiber = ctx.plugin(plugin.default ?? plugin, sceneDir === undefined ? {} : { dir: sceneDir })
   await Promise.resolve(fiber)
   await new Promise(resolve => setTimeout(resolve, 900))
-  return { ctx, fiber, tool, servers: listed, commands }
+  return { ctx, fiber, tool, servers: listed, commands, routes }
 }
 
 /**

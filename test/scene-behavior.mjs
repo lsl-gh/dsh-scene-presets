@@ -176,6 +176,9 @@ const check = (label, ok, detail = '') => {
 
   const buildWith = async (overrides = {}) => ({
     ...buildInventory(await host.tool.execute({ action: 'list' })),
+    // 真宿主只要登记过会话就一定会回答「我知不知道」，所以默认已知；
+    // 只有冷启动那段（会话未恢复）才是 `false`，见 `[G7]`。
+    currentSceneKnown: true,
     ...overrides,
   })
 
@@ -260,6 +263,23 @@ const check = (label, ok, detail = '') => {
   await new Promise(resolve => setTimeout(resolve, 40))
   const mcpPayload = ui6.writes.find(entry => entry.url.endsWith('/update'))?.body?.mcp ?? []
   check('G5b', mcpPayload.includes('brand-new-mcp'), JSON.stringify(mcpPayload))
+
+  // G7：冷启动「还不知道」≠「没选」。
+  //
+  // 停 dsh 久了，会话恢复（重放日志、拉起 Agent）要更久。这段时间里宿主没有活
+  // Agent、客户端也拿不到投影面 —— 两边都只能说「不知道」。界面不许把这句
+  // 「不知道」当成「没选」，否则用户会先看到「选择场景」被锁，随后又自己跳成
+  // 上次的预设（用户报的正是这个）。
+  const blocks7 = makeBlocks()
+  const fakes7 = { sessions: { binding: () => undefined }, conversation: { blocks: blocks7 } }
+  const ui7 = await createClient({
+    inventory: await buildWith({ currentScene: null, currentSceneKnown: false }),
+    fakes: fakes7,
+  })
+  await ui7.settle()
+  check('G7a', ui7.triggerLabel() !== '选择场景', `按钮文字「${ui7.triggerLabel()}」`)
+  check('G7b', blocks7.storeFor('session-test').getSnapshot() === undefined,
+    JSON.stringify(blocks7.storeFor('session-test').getSnapshot() ?? null))
 }
 
 

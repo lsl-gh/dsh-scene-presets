@@ -1348,13 +1348,22 @@ window.__ModuleLoader__.load({
       }
       const read = () => {
         let value
+        let known = false
         try {
-          value = face()?.getSnapshot()
+          const surface = face()
+          // 面存在 = 权威值已经可读（可能是 null：确认没选）。
+          // 面不存在 = 会话还没恢复好，此刻**不知道**用户选没选。
+          if (surface !== undefined) {
+            value = surface.getSnapshot()
+            known = true
+          }
         } catch {
-          value = undefined
+          known = false
         }
         const sceneId = typeof value === 'string' ? value : null
-        if (cache === undefined || cache.sceneId !== sceneId) cache = { sceneId }
+        if (cache === undefined || cache.sceneId !== sceneId || cache.known !== known) {
+          cache = { sceneId, known }
+        }
         return cache
       }
       const subscribe = listener => {
@@ -1369,8 +1378,8 @@ window.__ModuleLoader__.load({
       return { read, subscribe }
     }
 
-    /** 拿不到会话投影时的空状态：退回 HTTP 里那份 `currentScene`，不猜。 */
-    const EMPTY_SCENE_STATE = Object.freeze({ sceneId: null })
+    /** 拿不到会话投影时的空状态：`known: false` = 还不知道，不等于「没选」。 */
+    const EMPTY_SCENE_STATE = Object.freeze({ sceneId: null, known: false })
 
     /** 读一次 + 跟着投影变。 */
     function useSceneState(source) {
@@ -1418,7 +1427,19 @@ window.__ModuleLoader__.load({
 
       // 当前场景 = 会话投影（重启安全、随会话重放）优先，HTTP 的 `currentScene` 兜底。
       // 两个来源都要：投影面偶尔拿不到，只信投影会让「刚切完场景」仍然显示锁着。
-      const currentId = view.sceneId ?? store.data?.currentScene ?? null
+      //
+      // 但兜底只在**确实知道**的时候才算数：两个来源都说「不知道」时，
+      // `currentId` 是 `undefined` 而不是 `null` —— 界面因此不会把这句
+      // 「还不知道」误读成「你没选」，也就不会先提示再自己跳回上次的预设。
+      const sceneKnown = view.known === true
+      const httpKnown = store.data?.currentSceneKnown === true
+      // 取值顺序不变（投影优先、HTTP 兜底、先到先得），只多一档「两个都不知道」。
+      // 保留先到先得是必要的：刚切完场景那一瞬投影还是旧值（null），得让 HTTP 顶上，
+      // 否则按钮会一直停在「选择场景」—— 07 的 `[G4c]` 盯的就是这个。
+      const fromScene = sceneKnown ? view.sceneId : undefined
+      const fromHttp = httpKnown ? (store.data?.currentScene ?? null) : undefined
+      const picked = fromScene ?? fromHttp
+      const currentId = picked !== undefined ? picked : (sceneKnown || httpKnown ? null : undefined)
       // 内置「无」的 id 由 Host 给（`builtin: true` 那一条），客户端不写死。
       const noPresetId = store.data?.scenes?.find(scene => scene.builtin === true)?.id
 
@@ -1449,7 +1470,11 @@ window.__ModuleLoader__.load({
       }, [currentId, sessionId, store.data])
       // 显示名字而不是 id：id 是文件名（中文名派生不出 slug 时会退化成
       // scene-xxxx），拿它当按钮文字等于把内部标识暴露给用户。
-      const currentName = store.data?.scenes?.find(scene => scene.id === currentId)?.name ?? currentId
+      const currentName = currentId === undefined
+        ? undefined
+        : store.data?.scenes?.find(scene => scene.id === currentId)?.name ?? currentId
+      // 还不知道的时候给个中性的占位，别冒充「选择场景」。
+      const currentLabel = currentName ?? (currentId === undefined ? '…' : '选择场景')
 
       // 面板在 Portal 里，不在 root 的 DOM 子树内，所以要把它的 ref 一起传进去，
       // 否则点面板本身也会被当成「点了外面」。
@@ -1466,7 +1491,7 @@ window.__ModuleLoader__.load({
           title: '场景预设：这个会话带哪些 MCP 和技能',
           onClick: () => setOpen(value => !value),
         },
-          h('span', { className: 'sp-trigger-label' }, currentName ?? '选择场景'),
+          h('span', { className: 'sp-trigger-label' }, currentLabel),
           h('span', {
             className: 'sp-trigger-chevron',
             'data-open': open ? 'true' : 'false',

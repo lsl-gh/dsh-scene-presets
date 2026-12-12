@@ -800,18 +800,39 @@ export function apply(ctx, config = {}) {
     fixed.sort()
     servers.sort((left, right) => left.name.localeCompare(right.name))
     // 这个会话当前用的场景（界面要标出「当前」）。
-    // 清单可能在登记之前就被请求（插件热重载后页面还挂着老会话），
-    // 这时回读日志里的场景，免得按钮先显示成「选择场景」再跳。
-    const current = sessionId === undefined
-      ? undefined
-      : sessions.get(sessionId)?.sceneId ?? readLoggedScene(sessionId)
+    //
+    // 这里是**三态**，不是两态：
+    //   undefined = 还不知道（会话没登记、日志也读不回 —— 冷启动恢复慢时就是这段）
+    //   null      = 确认没选
+    //   string    = 已选
+    //
+    // 不能把「还不知道」压成 null。压了界面就只能把它读成「没选」，于是先提示
+    // 「选择场景」并锁住输入框，等会话恢复完再自己跳回上次的预设 —— 用户没法
+    // 判断哪一句是真的。所以把「我知不知道」一并说出去，让界面自己决定。
+    let currentScene
+    let currentSceneKnown = false
+    if (sessionId !== undefined) {
+      const registered = sessions.get(sessionId)
+      if (registered !== undefined) {
+        // 登记过就算已知：`sceneId` 为空就是「确认没选」。
+        currentScene = registered.sceneId ?? null
+        currentSceneKnown = true
+      } else {
+        // 还没登记（插件热重载后页面还挂着老会话）：回读日志。
+        // 读得回才算已知；读不回仍然是「还不知道」。
+        const logged = loggedSceneState(sessionId)
+        currentScene = logged.sceneId
+        currentSceneKnown = logged.known
+      }
+    }
     // 会话的 Agent 预设：场景叠在它之上，界面要显示出来才不让人误会。
     const agentPreset = sessionId === undefined
       ? undefined
       : safe(() => ctx.agentPresets.presetForSession(safe(() => ctx.agents.get(sessionId))?.session))
     return {
       sceneDir,
-      currentScene: current ?? null,
+      currentScene: currentScene ?? null,
+      currentSceneKnown,
       agentPreset: agentPreset ?? null,
       servers,
       skills,
@@ -1002,13 +1023,26 @@ export function apply(ctx, config = {}) {
     }, 'scene-presets.projection')
   })
 
-  /** 从会话日志读回场景 id。 */
-  const readLoggedScene = sessionId => {
+  /**
+   * 从会话日志读回场景，**并把「读不回来」和「确实没记」分开**。
+   *
+   * - `known: false` —— 会话还没恢复（没活 Agent / 投影没就绪 / 读出错）：
+   *   此刻不知道用户选没选。
+   * - `known: true, sceneId: null` —— 读到了，日志里确实没有场景记录：确认没选。
+   * - `known: true, sceneId: 'xxx'` —— 读到了，就是这个场景。
+   *
+   * 这两件事以前共用 `undefined` 一个值，于是界面只好把「不知道」当「没选」。
+   */
+  const loggedSceneState = sessionId => {
     const agent = safe(() => ctx.agents.get(sessionId))
-    if (agent === undefined || sceneProjection === undefined) return undefined
+    if (agent === undefined || sceneProjection === undefined) return { known: false, sceneId: null }
     const value = safe(() => sceneProjection.stateOf(agent.session))
-    return typeof value === 'string' ? value : undefined
+    if (value === undefined) return { known: false, sceneId: null }
+    return { known: true, sceneId: typeof value === 'string' ? value : null }
   }
+
+  /** 只要场景 id；读不回来或没记都算 `undefined`（投影重算那一处只要这个）。 */
+  const readLoggedScene = sessionId => loggedSceneState(sessionId).sceneId ?? undefined
 
   ctx.on('agent/created', ({ agent }) => {
     registerSession(agent.id)

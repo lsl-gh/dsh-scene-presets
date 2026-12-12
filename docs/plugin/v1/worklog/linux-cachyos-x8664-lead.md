@@ -218,3 +218,83 @@
   （此前一次 worklog 提交漏推，已补推并用 `git ls-remote` 核对）。
   收录申请文案见 `market-submission.md`；市场查重结果：1672 条里无 `dsh-scene*` 同名。
 - **状态**: ⛔ 受阻（等待用户决定是否走固定提交，或等封禁结束再发 npm）
+
+### P8 追加：冻结仍在生效；2FA 只有一枚安全密钥（2026-12-12 21:40）
+- 用 browser-skill 起独立 Chromium（profile `~/.local/share/dsh-browserskill-chrome` +
+  未打包扩展 `~/.local/share/browserskill-extension`，`bsk browsers` 可见 id `84ad3dd2`），
+  登录 npmjs.com，用户名 `lsl_npm`。**与用户自己的浏览器互不干扰**。
+- 查到的事实：
+  - 登录本身不需要 2FA（账号勾选了 `Require two-factor authentication for write actions`，
+    所以只有写操作才要）。
+  - 2FA **只有一个 Security Key**（passkey，名字 `lsl`，2026-07-12 注册），
+    **没有 TOTP 验证器**；2FA 页只提供 `Add Security Key`，没有「添加验证器 App」入口。
+  - Access Tokens 只剩 1 个**已过期** token（DevEco，2026-10-16 过期）。
+  - 恢复码页 `Manage Recovery Codes` 需先用安全密钥重新认证，才能查看/重生成。
+- **冻结仍在生效**：在 `Generate New Token` 提交时页面返回
+  `Your account has been temporarily suspended due to a recent security-sensitive action.`
+  UI 不显示到期时间。按本条 worklog 的发现时间 21:05 反推，到期落点约 **2026-12-15 20:30–21:05**。
+- 登录页公告：**绕过 2FA 的 token 正在收紧** —— 账户变更自 2026-08 起受限、
+  直接发布自 **2027-01** 起受限。故「建 bypass-2FA token 长期发布」只剩不到一个月寿命。
+- 关键判断：真正卡住发布的不是冻结，而是「写操作只认那枚注册在 Windows 上的安全密钥」。
+  官方文档明确冻结期内**允许** `Add a new 2FA method` —— 这是冻结期唯一值得做的准备动作。
+- 用户反馈：手机 OTP App 扫 `Add Security Key` 的二维码提示「不支持二维码」——
+  因为那是 **WebAuthn passkey 的 QR**，不是 TOTP 的 QR，OTP App 本来就不该能扫。
+- **状态**: ⛔ 受阻（等 2026-12-15 约 21:00 解冻；期间可先加固 2FA）
+
+### P8 追加：更正两处判断 + 钉死发布路线（2026-12-12 22:05）
+- **更正 1（恢复码形态）**：`npm_recovery_codes (3).txt`（5 行 × 64 位十六进制）**很可能就是 npm 当前的恢复码**。
+  依据：juejin 7582480048959438875 记录的同类账号（同样是「UI 只给 Security Key、没有 TOTP」），
+  导出的恢复码就是 5 行 64 位十六进制。先前「它不是 npm 恢复码」的判断**作废**。
+  但仍**不要**把它们当 TOTP 塞进 `--otp` —— npm 把恢复码用于日常 2FA 视为账号被接管信号，会再触发 72 小时只读保护。
+- **更正 2（冻结不可提前解除）**：npm 文档原文
+  「The security hold cannot be lifted early and expires automatically after 72 hours, with no action required.」
+  → 没有申诉通道，只能等到点。冻结期**可以** `Add a new 2FA method`，但**不能** `Change existing 2FA methods`。
+- **发布路线（两条都保留）**：
+  - **A. bypass-2FA GAT**：必须在浏览器里交互式 2FA 下创建 —— npm 自 2026-08 起把「创建/删除 token」
+    归为账号管理动作，bypass token 自己干不了这件事。→ 解冻后在 **Windows Edge** 创建（Granular、
+    Read and write、All packages、勾 Bypass 2FA），token 写进 Linux `~/.npmrc`。
+    寿命有限：**2027-01 起 bypass token 失去直接发布权**。
+  - **B. web 认证发布（长期）**：Linux **真终端**跑 `npm publish` → 取
+    `https://www.npmjs.com/auth/cli/<uuid>` → 在 **Windows Edge**（已登录 + 有 passkey）打开确认 →
+    Linux 端 CLI 自动继续。实测：`script -qec "npm login --auth-type=web"` 能拿到**明文** URL；
+    非 TTY 时 npm 会把 URL 打码成 `***`（npm/cli#8575）。
+- **手机 passkey 路线放弃**：华为自 HarmonyOS 6.0 起系统层提供 FIDO2 通行密钥（鸿蒙7 在范围内），
+  但 npm 侧的手机扫码是已知缺陷（npm/cli#8988：同为 CachyOS + npm 12.0.1，扫码后浏览器报
+  `Something went wrong. Please try again later`；同一手机注册安全密钥报 `Device registration failed`）。
+  华为浏览器本身也报 `partial passkey support`。→ 不买硬件密钥、不折腾手机。
+- **待办（解冻后第一件事）**：在 npm 设置里 `Link with GitHub`（账号 → Linked Accounts & Recovery Option），
+  作为设备与恢复码都丢失时的二手恢复通道。
+- **状态**: ⛔ 等 2026-12-15 约 21:00 解冻；解冻后按 A + B 执行
+
+### P9 场景状态「未知」≠「没选」（2026-12-12 23:05）
+- **报障原话**：「关闭dsh时间比较长的话还是会显示选择场景的提示，但是一点插件还没选择，
+  马上就自己变成之前选择的预设了」
+- **反馈循环（先红）**：`[G7a]/[G7b]` —— 投影绑定未就绪 + 宿主 `currentSceneKnown:false` 时，
+  按钮**不许**显示「选择场景」、`blocks` **不许**锁该会话。修复前输出：
+  `[G7a] FAIL — 按钮文字「选择场景」`、`[G7b] FAIL — {"reason":"请先选择场景预设…"}`，
+  与用户报障逐字对应。
+- **根因**：`null` 一个值兼表两件事 ——「还不知道」和「确认没选」。
+  - 客户端 `currentId = view.sceneId ?? store.data?.currentScene ?? null`
+  - 宿主 `currentScene = sessions.get(id)?.sceneId ?? readLoggedScene(id)`，
+    而 `readLoggedScene` 第一句是 `ctx.agents.get(sessionId)`，**没活 Agent 就返回 undefined**
+  - 冷启动时两条路都只能说「不知道」，界面只好把它读成「没选」→ 提示 + 锁 → 会话恢复后再跳回去
+  - 「关久一点」更容易踩：停得久，会话恢复（重放日志、拉起 Agent）更慢，窗口更宽
+- **证伪**：H2「真的按预设裁剪了工具面」→ `recompute` 只在有 `sceneId` 时裁剪，投影注册也
+  `if (restored === undefined) continue`；H3「新会话继承上次场景」→ `sessions` 按 sessionId，
+  新会话没有条目；H4「HTTP 是权威、投影是装饰」→ `[G2]` 已反证投影优先。
+- **修法**：
+  - 宿主：`loggedSceneState()` 把「读不回」与「确实没记」分开，`/api/scene-presets`
+    增 `currentSceneKnown`；`readLoggedScene` 退化成它的薄封装（投影重算那一处语义不变）
+  - 客户端：`read()` 返回 `{ sceneId, known }`，`currentId` 三态化，闸门只认 `=== null`，
+    未知期间按钮显示 `…`
+  - 取值顺序**不变**（投影优先、HTTP 兜底、先到先得）—— 保留它是必要的，
+    否则 07 的 `[G4c]`「刚切完场景投影还是旧值」会重新变红（本次一度踩到，已修回）
+- **反向验证**：把客户端退回 `fromScene ?? fromHttp ?? null` → 只有 `[G7a]/[G7b]` 变红，
+  `[G4c]` 仍绿 —— 说明断言打在根因上、有判别力
+- **新增常驻回归**：`test/scene-state-known.mjs` 走真实 GET 路由，断言三态
+  （冷启动 null/false、已恢复没选 null/true、已恢复已选 wild/true）；测试脚手架补
+  `connection.fetch.register` 假实现与 `loggedScene` 注入
+- **验收**：`panel-refresh` / `counts-consistent` / `scene-behavior`（25 项）/
+  `scene-state-known`（3 项）全绿；`plugin_manager set_plugin include:scene-presets`
+  返回 `application: applied`、`warnings: []`
+- **状态**: ✅ 完成（等工作区提交）
