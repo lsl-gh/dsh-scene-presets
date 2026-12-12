@@ -200,3 +200,10 @@
 - **代码状态**: 待提交
 - **状态**: ✅完成（除发布动作本身）
 - **下一步**: 用户选定路线（npm 发布 / 固定 commit）后执行发布 + 提交 issue
+
+### P8 追加：npm 登录不能由代理代跑（2026-12-12 20:40）
+- 试过在工具里跑 `npm login --registry=https://registry.npmjs.org/ --auth-type=web`：
+  能打出登录 URL，但浏览器端要过 Cloudflare 人机验证，且后台进程拿不到 TTY，
+  超时后回落到 `Username:` 交互提示并 `exit 1`。结论：**这一步必须由用户在自己的终端做**。
+- 已完成的预备验证：`npm publish --dry-run --registry=https://registry.npmjs.org/` 通过
+  （`+ dsh-scene-presets@1.0.0`，32 个文件 100.1 kB），只差登录。
