@@ -58,6 +58,14 @@ window.__ModuleLoader__.load({
     /** Host 的接口前缀，与 index.js 的 ROUTE 一致。 */
     const ROUTE = '/api/scene-presets'
 
+    /**
+     * DSH 的 composer 阻塞登记（在 `conversation` 服务上）。
+     *
+     * `apply` 时取一次存下来：组件在 Portal 里、又不在会话 scope 上，拿不到
+     * 那个 ctx。取不到就让闸门静默失效（宁可少拦一次，也不要让面板报错）。
+     */
+    let composerBlocks
+
     /** 列表先显示多少条，其余折叠在「展开」后面。 */
     const LIST_PREVIEW_COUNT = 10
 
@@ -65,6 +73,36 @@ window.__ModuleLoader__.load({
     const SWIPE_TRIGGER_PX = 64
     /** 划动方向判定的最小横向位移，避免把竖滑误判成横划。 */
     const SWIPE_MIN_PX = 12
+
+    /**
+     * 技能白名单里的「排除」前缀：`"!pinnote-prototype"` = 命中别的模式，但排除它。
+     *
+     * 允许式白名单能一次开一片（`pinnote-*`），却没法把其中某一个关掉 ——
+     * 于是面板上那个开关点不动。用同一个列表里的 `!` 前缀表达排除，格式不变。
+     * 通配只由 Host 的 `makeSkillMatcher` 解释，这里只负责增删条目。
+     */
+    const SKILL_NEGATION = '!'
+
+    /** 关掉一个技能：无论它原来是精确列出的还是被模式命中的，都落一条排除项。 */
+    const withoutSkill = (list, name) => {
+      const negation = `${SKILL_NEGATION}${name}`
+      // 未设置 = 全部。要关掉一个，就得先把「全部」写成「全部减它」。
+      if (!Array.isArray(list)) return [negation]
+      return [...list.filter(entry => entry !== name && entry !== negation), negation]
+    }
+
+    /** 打开一个技能：先撤掉排除项；原本就没被任何模式命中的再补上精确名。 */
+    const withSkill = (list, name) => {
+      if (!Array.isArray(list)) return undefined
+      if (list.includes(name)) return list
+      const negation = `${SKILL_NEGATION}${name}`
+      if (list.includes(negation)) {
+        const next = list.filter(entry => entry !== negation)
+        // 排除项撤完就空了 = 回到「全部」（空数组另有含义，是「一个都不要」）。
+        return next.length === 0 ? undefined : next
+      }
+      return [...list, name]
+    }
 
     /** 调一次 Host 接口；`query` 里的字段会拼到 URL 上。 */
     async function callHost(action, body, query) {
@@ -403,6 +441,8 @@ window.__ModuleLoader__.load({
   border-top: 0.5px solid var(--dsw-alias-border-l1);
   font-size: 11px; color: var(--dsw-alias-label-tertiary);
 }
+/* 尾行的说明文字吃掉剩余宽度，右侧的「不设置预设」永远贴边。 */
+.sp-foot > span:first-child { flex: 1; min-width: 0; }
 
 /* ── 对话框：就长在面板里 ────────────────────────────────────
    对话框不再铺一层全屏遮罩，而是复用面板自己的 .sp-head / .sp-body：
@@ -1104,16 +1144,20 @@ window.__ModuleLoader__.load({
       return { data, error, busy, mutate, refresh, setError }
     }
 
-    function ScenePanel({ sessionId, store }) {
+    function ScenePanel({ sessionId, store, currentId, optedOut, onClose }) {
       const { data, error, busy, mutate, setError } = store
       const [optionsFor, setOptionsFor] = useState(undefined)
       const [pendingDelete, setPendingDelete] = useState(undefined)
       const [pendingRename, setPendingRename] = useState(undefined)
+      const [pendingOptOut, setPendingOptOut] = useState(false)
       const [creating, setCreating] = useState(false)
 
       const apply = useCallback(async scene => {
         await mutate('switch', { sessionId, id: scene.id })
-      }, [mutate, sessionId])
+        // 选完就收起来：这一步的目的就是「让这个会话用这套场景」，
+        // 面板再开着只会挡住对话，用户还得再点一次按钮才能关。
+        onClose?.()
+      }, [mutate, sessionId, onClose])
 
       // 导出全部场景：后端回一份多文档 YAML，这里直接存成文件。
       const exportAll = useCallback(async () => {
@@ -1138,12 +1182,13 @@ window.__ModuleLoader__.load({
       }, [data, mutate])
 
       const toggleSkill = useCallback(async (scene, name) => {
-        const base = scene.skills === undefined || scene.skills === null
-          ? (data?.skills ?? [])
-          : scene.skills
-        const next = base.includes(name) ? base.filter(entry => entry !== name) : [...base, name]
+        // 判定「现在是开还是关」看的是实际生效状态，不是「名字在不在数组里」：
+        // `pinnote-*` 命中的技能根本不在数组里，按数组判断就永远只能追加、关不掉。
+        const base = scene.skills === undefined || scene.skills === null ? undefined : scene.skills
+        const on = (scene.linkedSkills ?? []).includes(name)
+        const next = on ? withoutSkill(base, name) : withSkill(base, name)
         await mutate('update', { id: scene.id, skills: next })
-      }, [data, mutate])
+      }, [mutate])
 
       // 批量开 / 关：和单个开关同一套语义（未设置 = 全开），只改传进来的那批名字，
       // 其余保持原样，最后合成一次 update 落盘 —— 不逐项发请求。
@@ -1160,16 +1205,10 @@ window.__ModuleLoader__.load({
       }, [data, mutate])
 
       const setAllSkill = useCallback(async (scene, names, on) => {
-        const base = scene.skills === undefined || scene.skills === null
-          ? (data?.skills ?? [])
-          : scene.skills
-        const next = new Set(base)
-        for (const name of names) {
-          if (on) next.add(name)
-          else next.delete(name)
-        }
-        await mutate('update', { id: scene.id, skills: [...next] })
-      }, [data, mutate])
+        let next = scene.skills === undefined || scene.skills === null ? undefined : [...scene.skills]
+        for (const name of names) next = on ? withSkill(next, name) : withoutSkill(next, name)
+        await mutate('update', { id: scene.id, skills: next })
+      }, [mutate])
 
       const scene = optionsFor === undefined
         ? undefined
@@ -1217,7 +1256,20 @@ window.__ModuleLoader__.load({
                 },
                 onCancel: () => setCreating(false),
               })
-            : undefined
+            : pendingOptOut
+              ? h(ConfirmDialog, {
+                  key: 'opt-out',
+                  text: '不设置场景预设，这个会话就按「全部」跑：所有 MCP 服务器的工具与全部技能都会开放，'
+                    + '工具定义与上下文会明显变大，也更难让模型挑对工具。确认不使用场景预设？',
+                  confirmLabel: '确认不使用',
+                  onConfirm: () => {
+                    setPendingOptOut(false)
+                    void mutate('optout', { sessionId })
+                    onClose?.()
+                  },
+                  onCancel: () => setPendingOptOut(false),
+                })
+              : undefined
 
       if (dialog !== undefined) return dialog
 
@@ -1249,14 +1301,23 @@ window.__ModuleLoader__.load({
         error !== undefined ? h('div', { key: 'err', className: 'sp-error' }, error) : null,
         h(SceneList, {
           key: 'list',
-          data, currentId: data?.currentScene ?? undefined, busy,
+          data, currentId: currentId ?? undefined, busy,
           onApply: sceneToApply => void apply(sceneToApply),
           onOpenOptions: sceneToOpen => setOptionsFor(sceneToOpen.id),
           onRequestDelete: setPendingDelete,
           onRequestRename: setPendingRename,
         }),
         h('div', { key: 'foot', className: 'sp-foot' },
-          '点一行即应用 · 右划重命名 · 左划删除',
+          h('span', undefined, '点一行即应用 · 右划重命名 · 左划删除'),
+          // 允许不用预设，但必须先知道后果。只在「还没选」时给这个入口。
+          currentId === null || currentId === undefined
+            ? optedOut
+              ? h('span', { className: 'sp-foot-note' }, '本项目已选择不使用预设')
+              : h('button', {
+                  type: 'button', className: 'sp-link', disabled: busy,
+                  onClick: () => setPendingOptOut(true),
+                }, '不设置预设')
+            : null,
         ),
       ]
     }
@@ -1268,12 +1329,76 @@ window.__ModuleLoader__.load({
      * `position-anchor`），和 DSH 的模型、权限选择器同一套机制 ——
      * 不靠 JS 量坐标，滚动、缩放、换行都不会错位。
      */
-    function ScenePresetButton({ sessionId, useDocumentPortal }) {
+    /**
+     * 「这个会话现在是什么状态」—— 读 DSH 的会话投影，不读一次性快照。
+     *
+     * 场景选择存在会话日志里，DSH 恢复会话时会把日志重放进投影（`agentPreset`
+     * 就是这么显示出来的）。用 HTTP 的 `currentScene` 回答这个问题会踩时机：
+     * 页面刚打开时宿主侧可能还没有活 Agent，于是返回 null，按钮就一直显示
+     * 「选择场景」—— 用户报的正是这个。
+     */
+    const createSceneStateSource = (sessions, sessionId) => {
+      let cache
+      const face = key => {
+        try {
+          return sessions.binding(sessionId)?.session.projections.faceOf(key)
+        } catch {
+          return undefined
+        }
+      }
+      const snapshot = key => {
+        try {
+          return face(key)?.getSnapshot()
+        } catch {
+          return undefined
+        }
+      }
+      const read = () => {
+        const value = snapshot('scenePreset')
+        const sceneId = typeof value === 'string' ? value : null
+        const optedOut = snapshot('sceneOptOut') === true
+        if (cache === undefined || cache.sceneId !== sceneId || cache.optedOut !== optedOut) {
+          cache = { sceneId, optedOut }
+        }
+        return cache
+      }
+      const subscribe = listener => {
+        const disposers = []
+        for (const key of ['scenePreset', 'sceneOptOut']) {
+          try {
+            const dispose = face(key)?.subscribe?.(listener)
+            if (typeof dispose === 'function') disposers.push(dispose)
+          } catch {
+            // 投影面还没就绪：按钮退回 HTTP 里的 `currentScene`。
+          }
+        }
+        return () => { for (const dispose of disposers) dispose() }
+      }
+      return { read, subscribe }
+    }
+
+    /** 拿不到会话投影时的空状态：退回 HTTP 里那份 `currentScene`，不猜。 */
+    const EMPTY_SCENE_STATE = Object.freeze({ sceneId: null, optedOut: false })
+
+    /** 读一次 + 跟着投影变。 */
+    function useSceneState(source) {
+      const [value, setValue] = useState(() => source?.read?.() ?? EMPTY_SCENE_STATE)
+      useEffect(() => {
+        if (source === undefined) return undefined
+        const update = () => setValue(() => source.read())
+        update()
+        return source.subscribe(update)
+      }, [source])
+      return value
+    }
+
+    function ScenePresetButton({ sessionId, sceneState, useDocumentPortal }) {
       const [open, setOpen] = useState(false)
       const rootRef = useRef(undefined)
       const menuRef = useRef(undefined)
       const Portal = useDocumentPortal()
       const store = useInventory(sessionId)
+      const view = useSceneState(sceneState)
 
       // 面板每次打开都重新拉一次清单。
       //
@@ -1299,7 +1424,23 @@ window.__ModuleLoader__.load({
       const id = useId()
       const anchorStyle = { '--sp-anchor': `--sp-scene-${id.replace(/[^\w-]/g, '')}` }
 
-      const currentId = store.data?.currentScene ?? undefined
+      // 投影优先（重启安全、随会话重放），HTTP 的 `currentScene` 作为空档回退。
+      const currentId = view.sceneId ?? store.data?.currentScene ?? null
+      const optedOut = view.optedOut === true
+
+      // 没有场景就不让发消息。
+      //
+      // 走 DSH 自己的 composer 阻塞登记：InputBar 收到后会禁用主按钮、把编辑器
+      // 变只读，并把 `reason` 直接当占位文字显示 —— 不自己画遮罩、不劫持键盘。
+      useEffect(() => {
+        if (composerBlocks === undefined || sessionId === undefined) return
+        // 清单还没拉回来时先别锁，否则页面每次加载都会闪一下「不能发消息」。
+        if (store.data === undefined) return
+        const need = currentId === null && !optedOut
+        composerBlocks.set(sessionId, need
+          ? { reason: '请先选择场景预设：这个会话用哪些 MCP 与技能，定下来再发消息' }
+          : undefined)
+      }, [currentId, optedOut, sessionId, store.data])
       // 显示名字而不是 id：id 是文件名（中文名派生不出 slug 时会退化成
       // scene-xxxx），拿它当按钮文字等于把内部标识暴露给用户。
       const currentName = store.data?.scenes?.find(scene => scene.id === currentId)?.name ?? currentId
@@ -1336,7 +1477,10 @@ window.__ModuleLoader__.load({
                 'aria-modal': 'false',
                 'aria-label': '场景预设',
               },
-                h(ScenePanel, { sessionId, store }),
+                h(ScenePanel, {
+                  sessionId, store, currentId, optedOut,
+                  onClose: () => setOpen(false),
+                }),
               ),
             )
           : null,
@@ -1346,6 +1490,19 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots'],
       apply(ctx) {
+        const get = name => {
+          try {
+            return ctx.get?.(name)
+          } catch {
+            return undefined
+          }
+        }
+        const sessions = get('sessions')
+        composerBlocks = get('conversation')?.blocks
+
+        // 同一个会话只造一个投影源：每次渲染都新建的话，订阅会在 effect 里
+        // 反复重挂，投影一变就抖动。
+        const sources = new Map()
         // 只挂输入框左边这一个入口：按钮上已经写着当前场景名，输入框下面
         // 再常驻一行是重复信息，还会占掉 composer 的默认布局 —— 所以不挂
         // `conversation.composer.dock`。
@@ -1353,6 +1510,14 @@ window.__ModuleLoader__.load({
           name: 'conversation.input.left',
           id: 'scene-presets',
           order: -20,
+          inject: sessionId => {
+            let source = sources.get(sessionId)
+            if (source === undefined) {
+              source = createSceneStateSource(sessions, sessionId)
+              sources.set(sessionId, source)
+            }
+            return { props: { sceneState: source } }
+          },
         }, ScenePresetButton))
       },
     }

@@ -48,3 +48,22 @@
 - [x] 清理场景文件：`daily.yaml` 删 `playwright` / `yuantoutao`，`miniapp.yaml` 删 `playwright` —— 验收：`grep -n "playwright\|yuantoutao" ~/.dsh/scene-presets/*.yaml` 无输出
 - [x] 反馈循环四项全 `PASS`，`node test/panel-refresh.mjs` 无回归 —— 验收：命令退出码 0
 - [x] 文档与边界回填：`DETAIL.md` 去掉写死数量、`README.md` 示例同步、`BOUNDARY.md` 登记 B-8 / B-9 —— 验收：`grep -n "playwright" README.md docs/DETAIL.md` 无输出
+
+## P5 — 技能排除语法（`05-skill-negation.md`）
+
+- [x] 建能变红的反馈循环 `test/scene-behavior.mjs`：用临时场景目录 + 真实技能库，关掉 `pinnote-*` 命中的技能 —— 验收：修复前 `[N1a] FAIL — ["pinnote-*","pinnote-prototype"]`（即用户报的「点不动」）
+- [x] Host：`makeSkillMatcher` 支持 `!` 前缀；空正模式 + 有排除 = 全部减排除 —— 验收：`[N4b]` 落盘 `["!ai-model-nodejs"]`、`[N4c]` 135/136
+- [x] 客户端：`toggleSkill` / `setAllSkill` 按**实际生效状态**决定动哪一边，不再用 `base.includes` —— 验收：`[N1a]` 写回含 `!pinnote-prototype`
+- [x] 不误伤同族 + 关掉再打开回到原状 —— 验收：`[N2]` 4/4、`[N3c]` 重新生效
+- [x] 三条既有反馈循环全绿 —— 验收：`counts-consistent` / `panel-refresh` / `scene-behavior` 退出码 0
+
+## P6 — 场景闸门（`06-scene-gate.md`）
+
+- [x] 抽取共用测试脚手架 `test/harness.mjs`（真实 Host + React-lite），三条测试不再各抄一份 —— 验收：`counts-consistent` 改用后仍全 PASS
+- [x] 一级页点一行应用后自动关面板 —— 验收：`[G1]` 打开=true 应用后=false（反向验证去掉 `onClose` → FAIL）
+- [x] 当前场景改读会话投影 `scenePreset`，HTTP 的 `currentScene` 只做空档回退 —— 验收：`[G2]` HTTP 为 null 时按钮仍显示「通配场景」（反向验证退回归 HTTP → FAIL）
+- [x] 没有场景时用 DSH 的 `conversation.blocks` 锁住 composer 并给出提示 —— 验收：`[G3a]` reason 含「场景」；有场景 `[G3b]` 解除（反向验证 → FAIL）
+- [x] 「不设置预设」入口 + 二次确认；确认后写 `plugin:scene-presets/opt-out` 记录（新投影 `sceneOptOut`）—— 验收：`[G4a]` 出确认框、`[G4b]` 写 `/optout`
+- [x] 上游新增的 MCP 默认关、但面板必须有开关 —— 验收：`[G5a]` 有开关且为关、`[G5b]` 打开后写进白名单
+- [x] README 补 `!` 排除语法与四条踩坑 —— 验收：`grep -n '"!pinnote-prototype"' README.md` 有输出
+- [x] 插件重载无 warning —— 验收：`plugin_manager set_plugin` 返回 `application: applied`

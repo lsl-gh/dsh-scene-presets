@@ -58,6 +58,7 @@ persona: |-            # 替换内置 persona 的 prefix，只影响本场景的
 mcp: [deveco, arkts-lsp]     # 允许的 MCP 服务器名；不写 = 全部可见；[] = 全不可见。
 tools: [read, edit, bash]    # 允许的非 MCP 工具名；不写 = 全部可见。
 skills: [hmos-*, dev-flow]   # 技能白名单，尾部 * 是前缀通配；不写 = 全部；[] = 无技能。
+                             # 想「开一片、关一个」：写 "!某个技能名"（YAML 里要加引号）。
 skillRoots: [~/.dsh/skills]  # 技能来源根；不写则用默认根。
 ```
 
@@ -70,6 +71,16 @@ skillRoots: [~/.dsh/skills]  # 技能来源根；不写则用默认根。
 3. **`skills` 按技能目录名匹配**，不是 `SKILL.md` frontmatter 里的 `name`。
    比如目录叫 `腾讯云CloudBase`、frontmatter 里写 `name: cloudbase`，场景里要写
    `腾讯云CloudBase`。
+4. **`skills` 里的 `!` 前缀是排除**，和正模式写在同一个列表里：
+
+   ```yaml
+   skills:
+     - pinnote-*
+     - "!pinnote-prototype"   # 命中 pinnote-*，但不要它
+   ```
+
+   只有排除项时（`["!foo"]`）等于「全部减 foo」—— 所以「不写 skills（= 全部）」
+   也能从面板上关掉单个技能，不必把上百个名字枚举进文件。
 
 ## 示例场景
 

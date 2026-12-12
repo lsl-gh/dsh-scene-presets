@@ -109,3 +109,37 @@
 - **代码状态**: 待提交
 - **状态**: ✅完成
 - **下一步**: 无
+
+## [P5+P6]-lead-20261212-1920 技能排除语法 + 场景闸门 — 2026-12-12 19:20 开始
+- **执行者**: lead（机器：cachyos-x8664）
+- **目标**: 需求 `05-skill-negation.md`（技能关不掉）、`06-scene-gate.md`（自动关闭 / 重启保留 / 发送闸门 / 放弃需确认 / 新 MCP 有开关）
+- **上下文**: 用户四条新要求 + 「通配命中的技能开关点不动肯定得修啊」
+- **进展**:
+  1. 先查事实再动手：确认场景记录**已经**写进日志（`{"type":"plugin:scene-presets/selected","data":{"scene":"daily"}}`），DSH 自己的投影缓存里 `scenePreset.val = "daily"` —— 所以「重启后丢失」不是持久化坏了，是 `inventory()` 的 `currentScene` 依赖活 Agent 的读取时机问题
+  2. 抽取 `test/harness.mjs`（真实 Host + React-lite + 槽位 inject 模拟），三条测试共用
+  3. 需求 05：Host `makeSkillMatcher` 支持 `!` 排除；客户端 `withSkill` / `withoutSkill` 按实际生效状态决定动哪一边
+  4. 需求 06：`onClose` 自动关面板；当前场景改读会话投影；`conversation.blocks` 做发送闸门；新增 `plugin:scene-presets/opt-out` 记录 + `sceneOptOut` 投影 + `/optout` 路由
+- **验证**:
+  ```
+  ELECTRON_RUN_AS_NODE=1 /opt/dsh-desktop/dsh-desktop test/scene-behavior.mjs   # 18 项全 PASS
+  ELECTRON_RUN_AS_NODE=1 /opt/dsh-desktop/dsh-desktop test/counts-consistent.mjs # PASS
+  node test/panel-refresh.mjs                                                    # PASS
+  node --check client.js index.js scene-file.js                                  # 全过
+  ```
+  反向验证（逐个退回，确认每条断言都不是空断）：
+  | 退回什么 | 变红的断言 |
+  |---|---|
+  | `toggleSkill` 退回 `base.includes` 判定 | `[N1a] FAIL ["pinnote-*","pinnote-prototype"]` |
+  | 去掉 composer 闸门 | `[G3a] FAIL null` |
+  | 当前场景退回只用 HTTP 快照 | `[G2] FAIL 按钮文字「选择场景」` |
+  | 去掉 `onClose` | `[G1] FAIL 应用后=true` |
+- **决策与坑**:
+  - 排除语法用同一个列表里的 `!` 前缀，不引入 `exclude:` 键：后者会让新装的 MCP/技能**默认进**所有场景，与用户要求相反。
+  - 空正模式 + 有排除 = 全部减排除。否则「不写 skills（=全部）」时关一个技能，就得枚举上百个名字。
+  - 放弃预设用**第二条投影**而不是把 `scenePreset` 的 state 改成对象：后者要升 `stateVersion`，等于清掉所有历史会话的场景。
+  - 坑：`MenuSurface` 是函数组件，不进渲染节点表，所以「面板是否打开」不能按 `className: sp-panel` 判；改判面板头部的导出按钮。
+  - 坑：`useSyncExternalStore` 可能不在宿主 React 版本里，改用 `useState` + `useEffect` 订阅投影面，少一个版本依赖。
+  - 坑：`projections.faceOf(undefined key)` 会抛，取面一律包 try/catch，并在拿不到面时回退 HTTP 快照 —— 宁可退回旧行为，也不要按钮乱显示。
+- **代码状态**: 待提交
+- **状态**: ✅完成
+- **下一步**: 用户重启 DSH 后确认「重启保留场景」实测（本机无法在不打断当前会话的前提下验证）

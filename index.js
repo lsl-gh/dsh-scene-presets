@@ -67,6 +67,15 @@ const MCP_TOOL = /^mcp__([A-Za-z0-9_-]+)__/u
 const SCENE_RECORD = 'plugin:scene-presets/selected'
 
 /**
+ * 「这个会话明确选择不使用场景预设」的记录类型。
+ *
+ * 与 `SCENE_RECORD` 分开记，是为了不动前者的投影状态类型：那条投影的 state
+ * 是「字符串或 null」，已经写进各台机器的投影缓存；把它改成对象就得升
+ * `stateVersion`，等于把所有历史会话的场景清掉。两条独立事实用两条投影。
+ */
+const SCENE_OPT_OUT = 'plugin:scene-presets/opt-out'
+
+/**
  * 本插件要用的 DSH 安装内模块，按 profile 的安装锚点解析。
  *
  * 插件自己被 link 进 profile，静态 `import` 解析不到 `zod` 和
@@ -113,6 +122,26 @@ const makeSceneProjection = modules => {
       if (record?.type !== SCENE_RECORD) return state
       const parsed = recordSchema.safeParse(record.data)
       return parsed.success ? parsed.data.scene : state
+    },
+    wire: { viewSchema: stateSchema, view: state => state },
+    stateVersion: 1,
+  }
+}
+
+/** 会话日志里「明确放弃场景预设」的投影：一旦写下就是 true，只增不减。 */
+const makeOptOutProjection = modules => {
+  const { z } = modules
+  const recordSchema = z.object({ optedOut: z.boolean() }).strict()
+  const stateSchema = z.boolean()
+  return {
+    key: 'sceneOptOut',
+    stateSchema,
+    init: () => false,
+    apply: (state, event) => {
+      const record = modules.pluginRecordOf(event)
+      if (record?.type !== SCENE_OPT_OUT) return state
+      const parsed = recordSchema.safeParse(record.data)
+      return parsed.success ? parsed.data.optedOut : state
     },
     wire: { viewSchema: stateSchema, view: state => state },
     stateVersion: 1,
@@ -328,17 +357,56 @@ function isAbsent(error) {
     || code === 'EACCES' || code === 'EPERM' || code === 'ELOOP'
 }
 
-/** 技能名是否命中白名单（支持尾部 `*`）。 */
-function makeSkillMatcher(allow) {
-  if (allow === undefined) return () => true
+/**
+ * 把一组模式（尾部 `*` = 前缀通配）编成判定函数。
+ * 空列表 = 一个都不匹配，这是 `skills: []`（不要技能）的语义。
+ */
+function makePatternMatcher(patterns) {
   const exact = new Set()
   const prefixes = []
-  for (const entry of allow) {
+  for (const entry of patterns) {
     const pattern = String(entry)
     if (pattern.endsWith('*')) prefixes.push(pattern.slice(0, -1))
     else exact.add(pattern)
   }
   return name => exact.has(name) || prefixes.some(prefix => name.startsWith(prefix))
+}
+
+/**
+ * 技能名是否命中白名单。
+ *
+ * 白名单里 `!` 开头的一条是**排除**，与正模式写在同一个列表里：
+ *
+ *   skills: [pinnote-*, "!pinnote-prototype"]
+ *
+ * 四种形态（正 = 正向模式，负 = 排除项）：
+ *
+ *   正 有 / 负 无 → 命中任一正
+ *   正 有 / 负 有 → 命中正且不命中负
+ *   正 无 / 负 有 → **全部减负**（等价「未设置」+ 少量排除）
+ *   正 无 / 负 无 → 一个都不要（`skills: []` 保持原义）
+ *
+ * 第三行是必须的：否则「不设置 = 全部」时想关掉某一个，就只能把上百个名字
+ * 全枚举进文件，那正是用户反对的硬编码。
+ */
+function makeSkillMatcher(allow) {
+  if (allow === undefined) return () => true
+  const positives = []
+  const negatives = []
+  for (const entry of allow) {
+    const text = String(entry)
+    if (text.startsWith('!')) {
+      const name = text.slice(1)
+      if (name !== '') negatives.push(name)
+    } else {
+      positives.push(text)
+    }
+  }
+  const positive = positives.length === 0
+    ? (negatives.length === 0 ? () => false : () => true)
+    : makePatternMatcher(positives)
+  const negative = makePatternMatcher(negatives)
+  return name => positive(name) && !negative(name)
 }
 
 /**
@@ -906,6 +974,23 @@ export function apply(ctx, config = {}) {
     return scene.id
   }
 
+  /**
+   * 明确放弃场景预设（用户已经过二次确认）。
+   *
+   * 同时把会话的场景清掉：两者是互斥状态，留着旧场景会让「已放弃」名不副实。
+   * 记进会话日志，重启后不再打扰 —— 与场景选择同一条持久化路径。
+   */
+  const optOutScene = async sessionId => {
+    const agent = safe(() => ctx.agents.get(sessionId))
+    if (agent === undefined) throw new Error(`没有会话 ${sessionId}，先打开它`)
+    const state = registerSession(sessionId)
+    state.sceneId = undefined
+    state.signature = undefined
+    shippedModules(ctx).appendPluginRecord(agent.session, SCENE_OPT_OUT, { optedOut: true })
+    recompute(sessionId, state)
+    return inventory(sessionId)
+  }
+
   /** `/scene` 命令。 */
   const command = {
     name: 'scene',
@@ -928,12 +1013,22 @@ export function apply(ctx, config = {}) {
   // ── 会话生命周期 ────────────────────────────────────────────
   // 场景投影：恢复会话时能读回它选了哪个场景。
   let sceneProjection
+  let optOutProjection
   ctx.inject(['sessionProjections'], scope => {
     scope.effect(() => {
       let disposed = false
-      void scope.sessionProjections.register(makeSceneProjection(shippedModules(ctx))).then(handle => {
-        if (disposed) { void handle.dispose(); return }
-        sceneProjection = handle
+      const modules = shippedModules(ctx)
+      Promise.all([
+        scope.sessionProjections.register(makeSceneProjection(modules)),
+        scope.sessionProjections.register(makeOptOutProjection(modules)),
+      ]).then(([sceneHandle, optOutHandle]) => {
+        if (disposed) {
+          void sceneHandle.dispose()
+          void optOutHandle.dispose()
+          return
+        }
+        sceneProjection = sceneHandle
+        optOutProjection = optOutHandle
         // 投影就绪后，把已经登记的会话按日志里的场景重算一次。
         for (const [id, state] of sessions) {
           if (state.sceneId !== undefined) continue
@@ -1097,6 +1192,7 @@ export function apply(ctx, config = {}) {
           await switchScene(agent, body.id)
           return json(await inventory(body.sessionId))
         }
+        if (action === 'optout') return json(await optOutScene(body.sessionId))
         return json({ error: `未知操作：${action}` }, 404)
       } catch (error) {
         return json({ error: error.message }, 400)
@@ -1112,7 +1208,7 @@ export function apply(ctx, config = {}) {
           requestBody: 'buffered',
           fetch: request => dispatch(request, ''),
         }),
-        ...['create', 'update', 'delete', 'export', 'switch'].map(action => scope.connection.fetch.register({
+        ...['create', 'update', 'delete', 'export', 'switch', 'optout'].map(action => scope.connection.fetch.register({
           path: `${ROUTE}/${action}`,
           methods: ['POST'],
           requestBody: 'buffered',
