@@ -332,3 +332,28 @@
 - **验收**：`panel-refresh` / `counts-consistent` / `scene-behavior`（25 项）/
   `scene-state-known`（4 项）全绿。
 - **状态**: ✅ 完成（等重启 DSH 后由用户验证 UI）
+
+### P11 闸门不依赖服务/数据的到达时序（2026-12-15 19:16）
+- **报障原话**：「实测新建对话还是可以不选场景预设，也不设置本会话不使用场景预设一样可以输入。
+  且重启之后每个工作区的会话要多切换几次才会显示预设名称，不多切换几次的话有概率还是省略号」
+  —— 说明 **P10 的修法没解决**，我上一轮只改宿主，没查客户端。
+- **两条独立根因**：
+  1. `composerBlocks = get('conversation')?.blocks` 在 `apply` 里**只取一次**；
+     `conversation` 注册顺序不保证，插件先就绪就永久拿不到 → 闸门静默失效。
+     截图证据：按钮显示「选择场景」（说明 `currentId === null`），但输入框可编辑 ——
+     状态算对了，锁没写进去。
+  2. 闸门 effect 的 `if (store.data === undefined) return` 会把「投影已明确说没选」的锁吞掉。
+  3. `createSceneStateSource.subscribe()` 在投影面未就绪时返回空函数，会话恢复后
+     **没人再调用订阅** → `view.known` 永远 false → `…`；切会话之所以能好，是重新挂载重读了。
+- **证伪 H4**：`sessions.list` 是响应式的 —— `dsh-client-ui-session/lib/client.js` 自己就用
+  `sessions.list.subscribe(() => this.publishMain())`。我们只是没用。
+- **修法（三处，各自独立）**：
+  - `ctx.inject(['conversation'], …)` 等就绪 + 监听集合唤醒已挂载组件（同 `index.js` 等 `connection` 的写法）
+  - 早退改 `store.data === undefined && sceneKnown !== true`
+  - 订阅 `sessions.list` → `store.refresh()`（事件驱动，非轮询，B-5 仍成立）
+- **反向验证**：三处分别撤回 → `[K5]` / `[K7]` / `[K6]` 各自单独变红，其余仍绿（有判别力）
+- **测试脚手架**：`harness.mjs` 补 `ctx.inject` / `provide()` / `createSnapshotStore`；
+  `panel-refresh.mjs` 的 ctx 桩补 `inject`（改完先红过一次：
+  `TypeError: ctx.inject is not a function`，说明桩缺能力就该补桩，不在生产代码里加兜底）
+- **验收**：`panel-refresh` / `counts-consistent` / `scene-behavior`（28 项）/ `scene-state-known`（4 项）全绿
+- **状态**: ✅ 完成（等重启 DSH 后由用户验证 UI）

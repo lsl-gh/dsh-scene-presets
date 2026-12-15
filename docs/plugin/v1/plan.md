@@ -107,3 +107,12 @@
 - [x] 核实 `cua-driver` 未识别的原因：对比 profile 20 条与 hub 20 个 server，hub 有而 profile 没有的是 `cua-driver`、`shopping` —— 验收：`comm -13` 输出这两个名字
 - [x] 在 profile 补 `mcp-server-cua-driver` 声明（改前备份 `cordis.patch.yml.bak-20261215-182058`，md5 核对一致）—— 验收：`parseEntryYaml` 解析通过、文件 19713 → 20055 字节
 - [x] 四条反馈循环全绿 + 插件重载 —— 验收：`panel-refresh` / `counts-consistent` / `scene-behavior` / `scene-state-known` 退出码 0
+
+## P11 — 闸门不依赖服务/数据的到达时序（`11-gate-service-readiness.md`）
+
+- [x] 反馈循环先红：`[K5]` 迟到注册的 `conversation` 服务、`[K6]` 会话迟到恢复、`[K7]` 清单不返回 —— 验收：三处改动分别撤回后对应断言变红
+- [x] `composerBlocks` 改 `ctx.inject(['conversation'], …)` 等就绪，并用监听集合唤醒已挂载组件（与 `index.js` 等 `connection` 同一写法）—— 验收：`[K5]` 服务到位后立刻锁
+- [x] 闸门早退条件改为 `store.data === undefined && sceneKnown !== true` —— 状态一旦确定就不再被清单拖住 —— 验收：`[K7]` 锁落地
+- [x] 订阅 `sessions.list`（DSH 自己的响应式会话清单）触发 `store.refresh()`，让会话恢复后按钮自己从「…」恢复 —— 验收：`[K6]` 不重新挂载也能显示场景名
+- [x] `test/harness.mjs` 补 `ctx.inject` / `provide()` / `createSnapshotStore`；`panel-refresh.mjs` 的 ctx 桩补 `inject` —— 验收：四条反馈循环全绿
+- [x] 反向验证：分别撤掉 A-1 / A-2 / B 三处改动 → 只有对应断言变红（`[K5]` / `[K7]` / `[K6]`），其余仍绿

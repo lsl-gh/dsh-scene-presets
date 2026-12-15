@@ -61,10 +61,31 @@ window.__ModuleLoader__.load({
     /**
      * DSH 的 composer 阻塞登记（在 `conversation` 服务上）。
      *
-     * `apply` 时取一次存下来：组件在 Portal 里、又不在会话 scope 上，拿不到
-     * 那个 ctx。取不到就让闸门静默失效（宁可少拦一次，也不要让面板报错）。
+     * 组件在 Portal 里、又不在会话 scope 上，拿不到那个 ctx，所以由 `apply`
+     * 把服务实例接出来存着。**不能一次性 `get`**：服务注册顺序不保证，本插件
+     * 先于 `conversation` 就绪时 `get` 返回 undefined，闸门就永久失效（用户报的
+     * 「新建对话不拦截」正是这个）。改用 `ctx.inject(['conversation'], …)` 等它
+     * 就绪，并在就绪时通知已经挂载的组件重算。
      */
     let composerBlocks
+    /** 服务迟到时，靠这个集合把已挂载的按钮叫醒重算。 */
+    const composerBlocksListeners = new Set()
+    const setComposerBlocks = blocks => {
+      composerBlocks = blocks
+      for (const listener of composerBlocksListeners) listener()
+    }
+
+    /** 读当前阻塞登记表，并在它迟到时自动重渲染。 */
+    function useComposerBlocks() {
+      const [, bump] = useState(0)
+      useEffect(() => {
+        const update = () => bump(value => value + 1)
+        composerBlocksListeners.add(update)
+        update()
+        return () => composerBlocksListeners.delete(update)
+      }, [])
+      return composerBlocks
+    }
 
     /** 列表先显示多少条，其余折叠在「展开」后面。 */
     const LIST_PREVIEW_COUNT = 10
@@ -1393,13 +1414,22 @@ window.__ModuleLoader__.load({
       return value
     }
 
-    function ScenePresetButton({ sessionId, sceneState, useDocumentPortal }) {
+    function ScenePresetButton({ sessionId, sceneState, sessionList, useDocumentPortal }) {
       const [open, setOpen] = useState(false)
       const rootRef = useRef(undefined)
       const menuRef = useRef(undefined)
       const Portal = useDocumentPortal()
       const store = useInventory(sessionId)
       const view = useSceneState(sceneState)
+      const blocks = useComposerBlocks()
+
+      // 会话清单变了 = 有会话被创建/恢复/移除。宿主的「知不知道这个会话的场景」
+      // 会跟着变（没恢复时是 unknown，恢复后才知道）。清单是 DSH 自己的响应式
+      // store，用它当信号重拉一次 —— 不是轮询。
+      useEffect(() => {
+        if (sessionList?.subscribe === undefined) return undefined
+        return sessionList.subscribe(() => { void store.refresh() })
+      }, [sessionList, store.refresh])
 
       // 面板每次打开都重新拉一次清单。
       //
@@ -1448,26 +1478,28 @@ window.__ModuleLoader__.load({
       // 走 DSH 自己的 composer 阻塞登记：InputBar 收到后会禁用主按钮、把编辑器
       // 变只读，并把 `reason` 直接当占位文字显示 —— 不自己画遮罩、不劫持键盘。
       useEffect(() => {
-        if (composerBlocks === undefined || sessionId === undefined) return
-        // 清单还没拉回来时先别锁，否则页面每次加载都会闪一下「不能发消息」。
-        if (store.data === undefined) return
+        if (blocks === undefined || sessionId === undefined) return
+        // 清单还没拉回来时先别锁 —— 但只限「状态也还不知道」的情况。
+        // 投影已经明确说「没选」时，锁是对的，不该被一次没返回的清单拖住
+        // （用户报的「新建对话不拦截」有一半就出在这条早退上）。
+        if (store.data === undefined && sceneKnown !== true) return
         const need = currentId === null
         // 只在状态真的变了才写：登记表按 `reason` 去重，解锁时若当前已是空，
         // 再写一次 `undefined` 会命中 `undefined === undefined` 早退。
         const current = (() => {
           try {
-            return composerBlocks.storeFor?.(sessionId)?.getSnapshot?.()
+            return blocks.storeFor?.(sessionId)?.getSnapshot?.()
           } catch {
             return undefined
           }
         })()
         if (need) {
           const reason = '请先选择场景预设：这个会话用哪些 MCP 与技能，定下来再发消息'
-          if (current?.reason !== reason) composerBlocks.set(sessionId, { reason })
+          if (current?.reason !== reason) blocks.set(sessionId, { reason })
         } else if (current !== undefined) {
-          composerBlocks.set(sessionId, undefined)
+          blocks.set(sessionId, undefined)
         }
-      }, [currentId, sessionId, store.data])
+      }, [blocks, currentId, sessionId, store.data])
       // 显示名字而不是 id：id 是文件名（中文名派生不出 slug 时会退化成
       // scene-xxxx），拿它当按钮文字等于把内部标识暴露给用户。
       const currentName = currentId === undefined
@@ -1529,7 +1561,14 @@ window.__ModuleLoader__.load({
           }
         }
         const sessions = get('sessions')
-        composerBlocks = get('conversation')?.blocks
+
+        // `conversation` 是别的插件提供的服务，注册顺序不保证。一次性 `get`
+        // 拿到 undefined 就等于闸门永久失效（新建对话不拦、老会话不锁）。
+        // 用 `ctx.inject` 等它就绪，走的是和 index.js 里等 `connection` 同一条路。
+        ctx.inject(['conversation'], scope => {
+          setComposerBlocks(scope.conversation?.blocks)
+          return () => setComposerBlocks(undefined)
+        })
 
         // 同一个会话只造一个投影源：每次渲染都新建的话，订阅会在 effect 里
         // 反复重挂，投影一变就抖动。
@@ -1547,7 +1586,7 @@ window.__ModuleLoader__.load({
               source = createSceneStateSource(sessions, sessionId)
               sources.set(sessionId, source)
             }
-            return { props: { sceneState: source } }
+            return { props: { sceneState: source, sessionList: sessions?.list } }
           },
         }, ScenePresetButton))
       },

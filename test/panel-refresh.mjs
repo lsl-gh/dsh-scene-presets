@@ -194,6 +194,10 @@ const plugin = spec.factory(name => {
 })
 
 plugin.apply({
+  get: () => undefined,
+  // 插件用 `ctx.inject(['conversation'], …)` 等阻塞登记服务就绪；
+  // 这条循环只测「打开面板会不会重拉清单」，不关心闸门，给个不会触发的空实现。
+  inject: () => () => {},
   slots: {
     inject: (_name, run) => run(),
     register: (definition, Component) => {

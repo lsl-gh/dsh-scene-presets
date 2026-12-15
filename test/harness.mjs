@@ -27,6 +27,23 @@ export const repo = join(dirname(fileURLToPath(import.meta.url)), '..')
 const requireShipped = () => createRequire('/opt/dsh-desktop/resources/app.asar/dsh/package.json')
 
 /** 一个临时场景目录：测试绝不写用户的 `~/.dsh/scene-presets`。 */
+/** 最小快照 store：和 DSH 的 `createSnapshotStore` 同语义（subscribe 只在变化时回调）。 */
+export function createSnapshotStore(initial) {
+  let value = initial
+  const listeners = new Set()
+  return {
+    getSnapshot: () => value,
+    set: next => {
+      value = next
+      for (const listener of listeners) listener()
+    },
+    subscribe: listener => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+  }
+}
+
 export function tempSceneDir(files = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'sp-scenes-'))
   writeFileSync(join(dir, 'all.json'), '{}') // 占位，实际由 index.js 的内置「全部」接管
@@ -288,8 +305,26 @@ export async function createClient({ inventory, fakes = {}, onWrite }) {
     throw new Error(`未预期的 require：${name}`)
   })
   const registered = []
+  /** 等依赖就绪的 `ctx.inject` 回调（Cordis 语义：依赖齐了才跑）。 */
+  const pendingInjects = []
+  const runInjects = () => {
+    for (let index = 0; index < pendingInjects.length; index += 1) {
+      const item = pendingInjects[index]
+      if (item.deps.some(dep => fakes[dep] === undefined)) continue
+      pendingInjects.splice(index, 1)
+      index -= 1
+      const scope = {}
+      for (const dep of item.deps) scope[dep] = fakes[dep]
+      item.run(scope)
+    }
+  }
   plugin.apply({
     get: name => fakes[name],
+    inject: (deps, run) => {
+      pendingInjects.push({ deps, run })
+      runInjects()
+      return () => {}
+    },
     slots: {
       inject: (_n, run) => run(),
       register: (definition, Component) => {
@@ -327,6 +362,12 @@ export async function createClient({ inventory, fakes = {}, onWrite }) {
   return {
     React,
     tree,
+    /** 模拟「某个服务稍后才注册」：补上 fakes 并唤醒等它的 inject 回调。 */
+    provide: (name, value) => {
+      fakes[name] = value
+      runInjects()
+      renderTree(tree)
+    },
     render: () => renderTree(tree),
     settle: async () => { await settle(tree) },
     /** 重新挂载：模拟「换一个会话」或「页面重载」。 */

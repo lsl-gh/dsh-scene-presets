@@ -11,7 +11,7 @@
  */
 import { join } from 'node:path'
 import { homedir } from 'node:os'
-import { bootHost, createClient, tempSceneDir, skillNames } from './harness.mjs'
+import { bootHost, createClient, createSnapshotStore, tempSceneDir, skillNames } from './harness.mjs'
 
 const home = process.env.DSH_HOME ?? join(homedir(), '.dsh')
 const ALL_SKILLS = skillNames(home)
@@ -305,6 +305,82 @@ const check = (label, ok, detail = '') => {
   const mid = await command.handler({ agent: fakeAgent, rawInput: 'wild' })
   check('G6c', String(mid.text ?? '').includes('等它结束') === false, String(mid.text ?? '').slice(0, 80))
   await midTurn.fiber.dispose()
+}
+
+// ── 需求 11：闸门依赖的服务迟到 / 会话迟到恢复 ─────────────
+{
+  const makeBlocks = () => {
+    const stores = new Map()
+    return {
+      calls: [],
+      storeFor(sessionId) {
+        if (!stores.has(sessionId)) stores.set(sessionId, { value: undefined, getSnapshot() { return this.value } })
+        return stores.get(sessionId)
+      },
+      set(sessionId, block) {
+        const store = this.storeFor(sessionId)
+        if (store.getSnapshot()?.reason === block?.reason) return
+        this.calls.push({ sessionId, block })
+        store.value = block
+      },
+    }
+  }
+  const makeSessions = value => ({
+    binding: () => ({
+      session: { projections: { faceOf: () => ({ getSnapshot: () => value, subscribe: () => () => {} }) } },
+    }),
+    list: createSnapshotStore([]),
+  })
+
+  // K5：`conversation` 服务在本插件之后才注册 —— 闸门必须在它到位后立刻生效。
+  // 一次性 get 的写法在这里会永久拿不到 blocks（用户报的「新建对话不拦截」）。
+  const blocks5 = makeBlocks()
+  const ui5 = await createClient({
+    inventory: { ...buildInventory(await host.tool.execute({ action: 'list' })), currentScene: null, currentSceneKnown: true },
+    fakes: { sessions: makeSessions(null) },
+  })
+  await ui5.settle()
+  const before5 = blocks5.storeFor('session-test').getSnapshot()
+  ui5.provide('conversation', { blocks: blocks5 })
+  await ui5.settle()
+  const after5 = blocks5.storeFor('session-test').getSnapshot()
+  check('K5', before5 === undefined && after5?.reason?.includes('场景') === true,
+    `服务到位前=${JSON.stringify(before5 ?? null)} 到位后=${JSON.stringify(after5 ?? null)}`)
+
+  // K6：会话晚一点才恢复（先是「不知道」，随后清单变化 + 投影出现）——
+  // 按钮必须自己从「…」恢复成场景名，不需要用户再切一次会话。
+  let served = { ...buildInventory(await host.tool.execute({ action: 'list' })), currentScene: null, currentSceneKnown: false }
+  const sessions6 = makeSessions(undefined)
+  sessions6.binding = () => undefined
+  const blocks6 = makeBlocks()
+  const ui6 = await createClient({
+    inventory: () => served,
+    fakes: { sessions: sessions6, conversation: { blocks: blocks6 } },
+  })
+  await ui6.settle()
+  const before6 = ui6.triggerLabel()
+  served = { ...served, currentScene: 'wild', currentSceneKnown: true }
+  sessions6.binding = () => ({
+    session: { projections: { faceOf: () => ({ getSnapshot: () => 'wild', subscribe: () => () => {} }) } },
+  })
+  sessions6.list.set([{ id: 'session-test' }])
+  await new Promise(resolve => setTimeout(resolve, 80))
+  ui6.render()
+  await ui6.settle()
+  check('K6', before6 === '…' && ui6.triggerLabel() === '通配场景',
+    `恢复前「${before6}」恢复后「${ui6.triggerLabel()}」`)
+
+  // K7：清单一直没回来，但投影已经明确说「没选」—— 必须照锁。
+  // 早退「store.data === undefined 就不锁」会让一次失败的清单请求把闸门整个关掉。
+  const blocks7 = makeBlocks()
+  const sessions7 = makeSessions(null)
+  const ui7 = await createClient({
+    inventory: () => undefined,
+    fakes: { sessions: sessions7, conversation: { blocks: blocks7 } },
+  })
+  await ui7.settle()
+  check('K7', blocks7.storeFor('session-test').getSnapshot()?.reason?.includes('场景') === true,
+    JSON.stringify(blocks7.storeFor('session-test').getSnapshot() ?? null))
 }
 
 // 汇总必须放在**所有**断言之后，否则后加的断言不计入退出码（等于白写）。

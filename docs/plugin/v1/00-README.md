@@ -29,6 +29,7 @@
 | `08-market-prep.md` | 需求：开源上架准备（元数据 / 发布包校验 / 收录申请） |
 | `09-scene-state-unknown.md` | 需求：场景状态「未知」不等于「没选」（冷启动不误报「选择场景」） |
 | `10-scene-state-self-heal.md` | 需求：会话活着即「已知」，状态自愈不再需要手动选一次；`cua-driver` 归因 |
+| `11-gate-service-readiness.md` | 需求：闸门不依赖服务注册顺序与请求返回时序（新建对话必锁、状态自动恢复） |
 | `plan.md` | 唯一执行计划：P0 修 bug、P1 开源、P2 评审 |
 | `worklog/` | 工作日志，一人/机/模型一个文件 |
 | `review/` | 阶段评审记录 |
