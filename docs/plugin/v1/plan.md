@@ -97,3 +97,13 @@
 - [x] 客户端 `currentId` 三态化（`undefined`=unknown / `null`=没选 / id=已选），闸门只认 `=== null`；unknown 期间按钮不落「选择场景」—— 验收：`[G7a]/[G7b]` 转绿、`[G3a]`/`[G2]`/`[G3b]` 不变
 - [x] 反向验证：把客户端三态判定退回 `fromScene ?? fromHttp ?? null` → 只有 `[G7a]/[G7b]` 变红、`[G4c]` 仍绿（证明断言打在根因上且有判别力）
 - [x] 三条反馈循环全绿 + 插件重载 `applied` —— 验收：`panel-refresh` / `counts-consistent` / `scene-behavior` 退出码 0
+
+## P10 — 场景状态自愈（`10-scene-state-self-heal.md`）
+
+- [x] 建能变红的反馈循环：`[K1]`～`[K4]` 走真实 GET 路由断言三态 —— 验收：撤掉按需登记后 `[K1]/[K4]` 输出 `FAIL`、`[K2]/[K3]` 仍 `PASS`
+- [x] `inventory()` 补「按需登记」：`sessions` 无条目但 `ctx.agents.get(sessionId)` 有值 → `registerSession(sessionId)`，与 `switchScene` 同一条路径 —— 验收：`[K1]` 由 `known=false` 转 `true`
+- [x] 反向验证并回退多余改动：第一版改的 `loggedSceneState` 被按需登记完全遮住（撤掉它测试仍全绿 = 空断），按精准修改原则回退 —— 验收：只留一处改动，反向撤掉它 `[K1]/[K4]` 变红
+- [x] `test/harness.mjs` 的假投影改成真实语义：`stateOf()` 原样返回 `loggedScene`（`undefined` = 未 fold，不是「没记录」）—— 验收：改前 `[K1]` 假绿，改后先红再转绿
+- [x] 核实 `cua-driver` 未识别的原因：对比 profile 20 条与 hub 20 个 server，hub 有而 profile 没有的是 `cua-driver`、`shopping` —— 验收：`comm -13` 输出这两个名字
+- [x] 在 profile 补 `mcp-server-cua-driver` 声明（改前备份 `cordis.patch.yml.bak-20261215-182058`，md5 核对一致）—— 验收：`parseEntryYaml` 解析通过、文件 19713 → 20055 字节
+- [x] 四条反馈循环全绿 + 插件重载 —— 验收：`panel-refresh` / `counts-consistent` / `scene-behavior` / `scene-state-known` 退出码 0

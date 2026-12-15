@@ -159,3 +159,29 @@
   （07 的 `[G4c]`：投影还没跟上时按钮停在「选择场景」）
 - **反复修改史**: 两态 `null`（07 修 `[G4c]` 时只补了「先到先得」）→ 三态显式化（本次）
 - **出处**: `09-scene-state-unknown.md`
+
+### B-16 会话活着就等于「已知」，不靠事件登记单通道（登记：2026-12-15 · 登记人：lead）
+
+- **能做**: 读会话状态时先看 `ctx.agents.get(sessionId)` —— 有活 Agent 就说明会话已恢复，
+  它的场景状态就是「已知」的；`sessions` 没条目就现场 `registerSession()`，
+  和 `switchScene` 走同一条登记路径
+- **不能做**: 只靠 `agent/created` 事件填充会话表（插件热重载会清空它，而重载前已存在的
+  Agent 不会重新 announce）；也不能拿 `sessionProjections.stateOf()` 返回 `undefined`
+  当作「日志里没记录」—— 那只表示「投影还没 fold 到这个 Session」
+- **原因**: 09 引入三态后这两个洞叠在一起，`currentSceneKnown` 长期为 `false`：
+  按钮停在 `…`、新会话不锁输入框，只有手动选过一次才恢复
+- **反复修改史**: 只靠事件（缺陷潜伏）→ 补按需登记（本次）；`loggedSceneState` 曾被改成
+  「agent 活着即已知」，反向验证证明它被按需登记完全遮住（空断），已回退
+- **出处**: `10-scene-state-self-heal.md`
+
+### B-17 MCP 清单以 DSH profile 为准，不越级读 mcp-hub（登记：2026-12-15 · 登记人：lead）
+
+- **能做**: 面板列 `mcpManager.list()` 给出的服务器；新加 MCP 时在
+  `~/.dsh/profiles/<profile>/cordis.patch.yml` 补一条 `@deepseek-ai/dsh-mcp-manager/server`
+  声明，重启 DSH
+- **不能做**: 让插件去读 `/home/lsl/dev/mcp-hub/config.json` 绕过 DSH —— hub 里有、profile
+  里没有的服务器（如 `shopping`）在 DSH 里根本挂不上，列出来等于让人勾一个用不了的名字
+- **原因**: 用户报「加了 cua-driver 插件没识别」，实际是 profile 里没声明；
+  `mcpManager.list()` 读的是 `config.servers.get()` 的实时引用，插件侧没有缓存问题
+- **反复修改史**: 首次登记
+- **出处**: `10-scene-state-self-heal.md` §3 C

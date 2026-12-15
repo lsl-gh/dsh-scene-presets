@@ -75,8 +75,11 @@ export async function bootHost({ home, profile = 'desktop', servers, sceneDir, s
   class Mcp extends Service { constructor(c) { super(c, 'mcpManager') } list() { return listed } }
   class SP extends Service {
     constructor(c) { super(c, 'sessionProjections') }
-    // `loggedScene` = 会话日志里已记下的场景 id。`undefined` 表示读不回（冷启动）。
-    async register() { return { stateOf: () => loggedScene ?? null, dispose: async () => {} } }
+    // `loggedScene` = 会话日志里已记下的场景 id。
+    //   `undefined` —— 投影还没 fold 过这个 Session（真实 `dsh-session-projection`
+    //                 的 `stateOf` 此时返回 `undefined`，**不代表日志里没记录**）
+    //   `null`      —— 读到了，日志里确实没有场景记录
+    async register() { return { stateOf: () => loggedScene, dispose: async () => {} } }
   }
   let tool
   class Tools extends Service {

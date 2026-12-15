@@ -298,3 +298,37 @@
   `scene-state-known`（3 项）全绿；`plugin_manager set_plugin include:scene-presets`
   返回 `application: applied`、`warnings: []`
 - **状态**: ✅ 完成（等工作区提交）
+
+### P10 场景状态自愈（2026-12-15 18:30）
+- **报障原话**：「大部分绘画（会话）不手动选择的话都是三个点且不会自动恢复，除非我手动选择。
+  而且新建会话插件并没有拦截输入，直接就可以输入内容发送。另外我新添加了1个mcp：cua-driver，
+  插件并没有识别到。」
+- **反馈循环（先红）**：`test/scene-state-known.mjs` 扩到 4 条，走真实 GET `/api/scene-presets`。
+  修复前：`[K1] FAIL 会话活着·投影未 fold → currentScene=null known=false`（与用户症状一致）。
+- **假设与证伪**：
+  - H1「插件热重载会 `sessions.clear()`，重载前已存在的 Agent 不会重发 `agent/created`」→ **成立**
+  - H2「`stateOf()` 返回 undefined 被当成『不知道』」→ **成立（同一洞的另一半）**：
+    `dsh-session-projection` 未 fold 该 Session 时 `getState(key)` 无值，那只表示投影没数据
+  - H3「客户端拿不到 sessionId」→ 证伪：用户说手动选一次就正常，说明参数通
+  - H4「`agent.id` ≠ `sessionId`」→ 证伪：`dsh-agent/lib/index.js:691`
+    有硬断言 `if (id !== agent.session.id) throw`，两者必然相等
+- **修法（一处，复既有实现）**：`inventory()` 里 `sessions` 无条目但
+  `ctx.agents.get(sessionId)` 有值 → `registerSession(sessionId)`。
+  这正是 `switchScene` 早就写好的「没有就现建」兜底（`index.js:966-968` 的注释说明），
+  `inventory()` 漏了同一条路径。**没有新造任何概念。**
+- **空断自查（本轮真抓到一次）**：第一版同时改了 `loggedSceneState`（agent 活着即 known=true），
+  反向验证撤掉它后测试**仍全绿** —— 因为按需登记先跑了，那段代码永远走不到。
+  按「精准修改」回退，只留按需登记。撤掉按需登记 → `[K1]/[K4]` 变红、`[K2]/[K3]` 仍绿（有判别力）。
+- **测试脚手架同步真实语义**：假投影 `stateOf: () => loggedScene ?? null` 改成 `() => loggedScene` ——
+  原写法把 `undefined` 折叠成 `null`，恰好把真实缺陷掩盖成「已知」，是典型的**期望值写死**。
+- **cua-driver（不是插件 bug）**：
+  - `mcpManager.list()` 读 `config.servers.get()` 的**实时引用**（`dsh-mcp-manager:222-233`），
+    不存在插件侧缓存；我 12-12 记的「启动时快照」是错的，已在此更正。
+  - 对比：profile 20 条、hub 20 个 server；`hub 有而 profile 没有 = cua-driver、shopping`。
+  - 修法：在 `~/.dsh/profiles/desktop/cordis.patch.yml` 补 `mcp-server-cua-driver`
+    （同 20 条格式，`streamable-http` 指向 hub，`toolCallTimeoutMs: 120000`）。
+    改前备份 `/tmp/cordis.patch.yml.bak-20261215-182058`，md5 一致；改后
+    `parseEntryYaml` 解析通过，19713 → 20055 字节。
+- **验收**：`panel-refresh` / `counts-consistent` / `scene-behavior`（25 项）/
+  `scene-state-known`（4 项）全绿。
+- **状态**: ✅ 完成（等重启 DSH 后由用户验证 UI）

@@ -812,7 +812,13 @@ export function apply(ctx, config = {}) {
     let currentScene
     let currentSceneKnown = false
     if (sessionId !== undefined) {
-      const registered = sessions.get(sessionId)
+      let registered = sessions.get(sessionId)
+      // 会话活着但还没登记（插件热重载之后的老会话、或 `agent/created` 没赶上）：
+      // 现场登记，和 `switchScene` 走同一条路径。不补这一步，这些会话在界面上
+      // 会永远停在「…」且不锁输入框 —— 而它们其实是可以回答的。
+      if (registered === undefined && safe(() => ctx.agents.get(sessionId)) !== undefined) {
+        registered = registerSession(sessionId)
+      }
       if (registered !== undefined) {
         // 登记过就算已知：`sceneId` 为空就是「确认没选」。
         currentScene = registered.sceneId ?? null
