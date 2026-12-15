@@ -44,7 +44,7 @@
     "icon.svg"
   ],
   "engines": {
-    "dsh": "^0.2.3-alpha.4"
+    "dsh": "^0.2.3-alpha.4 || ^0.3.0-alpha.1"
   },
   "dsh": {
     "id": "scene-presets",
