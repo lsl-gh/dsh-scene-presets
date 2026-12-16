@@ -381,6 +381,34 @@ const check = (label, ok, detail = '') => {
   await ui7.settle()
   check('K7', blocks7.storeFor('session-test').getSnapshot()?.reason?.includes('场景') === true,
     JSON.stringify(blocks7.storeFor('session-test').getSnapshot() ?? null))
+
+  // K8：`sessions` 必须写进 Cordis 的 inject 依赖 —— 一次性 `ctx.get('sessions')`
+  // 受注册顺序影响，服务迟到时投影源和会话清单订阅会一起静默失效。
+  check('K8', Array.isArray(ui7.plugin?.inject)
+    && ui7.plugin.inject.includes('slots') && ui7.plugin.inject.includes('sessions'),
+    JSON.stringify(ui7.plugin?.inject))
+
+  // K9：DSH 0.3.0 的 `faceOf` 在绑定存在时**总是**返回一个面，投影还没
+  // seed 时 `getSnapshot()` 是 `undefined` —— 那表示「还不知道」，不是「没选」。
+  const blocks9 = makeBlocks()
+  const ui9 = await createClient({
+    inventory: { ...buildInventory(await host.tool.execute({ action: 'list' })), currentScene: null, currentSceneKnown: false },
+    fakes: {
+      sessions: {
+        binding: () => ({
+          session: {
+            projections: {
+              faceOf: () => ({ getSnapshot: () => undefined, subscribe: () => () => {} }),
+            },
+          },
+        }),
+      },
+      conversation: { blocks: blocks9 },
+    },
+  })
+  await ui9.settle()
+  check('K9', ui9.triggerLabel() === '…' && blocks9.storeFor('session-test').getSnapshot() === undefined,
+    `按钮文字「${ui9.triggerLabel()}」 锁=${JSON.stringify(blocks9.storeFor('session-test').getSnapshot() ?? null)}`)
 }
 
 // 汇总必须放在**所有**断言之后，否则后加的断言不计入退出码（等于白写）。

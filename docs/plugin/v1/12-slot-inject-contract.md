@@ -36,6 +36,11 @@
    `apply(ctx)` 里用一次性 `ctx.get('sessions')` 拿服务；Cordis 只保证 `inject` 声明的服务在
    `apply` 时已激活。服务迟到时 `sessions` 为 `undefined`，投影源与清单订阅会一起失效。
    与上一轮（11）`conversation` 的时序假设同源，按 `BOUNDARY.md` B-18 必须一并修掉。
+3. **DSH 0.3.0 的投影面存在 ≠ 值已到达。**
+   `ProjectionValueStore.faceOf()` 只要会话绑定存在就返回一个面（恒定义）；
+   投影还没 seed 时 `getSnapshot()` 返回 `undefined`。旧代码把「面存在」直接当
+   `known: true`，于是投影未到时把 `undefined` 读成「确认没选」——先显示「选择场景」并锁输入框，
+   随后基线到达才跳回场景名（违反 B-15 的三态约定）。判 `known` 必须看快照值本身。
 
 ### 与上一轮的关系
 
@@ -82,6 +87,11 @@ Cordis 在 `sessions` 服务激活前不会调用 `apply`，`ctx.sessions` 必�
 直接展开为组件 props；`hooks` 按 DSH 规则绑定为 `use<Name>`。
 并把 `fakes.sessions` 同步到 `ctx.sessions`，让 `inject: ['slots', 'sessions']` 的写法在测试里也成立。
 
+### D：投影「已知」以快照值是否到达为准
+
+`createSceneStateSource.read()` 只在 `surface.getSnapshot() !== undefined` 时置 `known = true`；
+`null` 仍是确认没选，`undefined` 仍是不知道（显示 `…`、不锁输入框）。
+
 ### 为什么不做的方案
 
 - 不在组件里同时兼容 `props.sceneState` 与 `sceneState`——两套读法会让错误的契约继续存在。
@@ -101,6 +111,7 @@ Cordis 在 `sessions` 服务激活前不会调用 `apply`，`ctx.sessions` 必�
 |---|---|
 | 槽位契约 | 修复前（旧 `{ props: ... }` 返回）更新后的 `scene-behavior` 场景状态断言变红；修复后全绿 |
 | 服务依赖 | 客户端插件 `inject` 含 `sessions`；`ctx.sessions` 注入路径可用 |
+| 投影未 seed | `[K9]` 绑定存在但快照 `undefined` + HTTP 不知道 → 按钮 `…`、不锁；修复前输出「选择场景」 |
 | 有场景会话 | 真实 UI：打开 `session-b30930fb-…` 按钮直接显示「小程序开发」，不用切换 |
 | 无场景会话 | 真实 UI：打开未选场景的会话显示「选择场景」，不是 `…` |
 | 无回归 | `panel-refresh` / `counts-consistent` / `scene-behavior` / `scene-state-known` 全绿；插件重载 `applied` |

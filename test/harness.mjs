@@ -318,7 +318,12 @@ export async function createClient({ inventory, fakes = {}, onWrite }) {
       item.run(scope)
     }
   }
+  const sessionsStub = fakes.sessions ?? {
+    binding: () => undefined,
+    list: createSnapshotStore([]),
+  }
   plugin.apply({
+    sessions: sessionsStub,
     get: name => fakes[name],
     inject: (deps, run) => {
       pendingInjects.push({ deps, run })
@@ -340,17 +345,28 @@ export async function createClient({ inventory, fakes = {}, onWrite }) {
   const Portal = ({ children }) => children
 
   /**
-   * 按照 DSH 的槽位约定拼 props：`inject(sessionId)` 返回的 `props` / `hooks`
-   * 会变成组件 props（hooks 是「像 hook 一样调用的订阅源」）。真实宿主这么做，
-   * 测试里也必须这么做 —— 否则组件拿不到投影源，等于没测那条通道。
+   * 按照 DSH 0.3.0 的槽位约定拼 props：`inject(sessionId)` 的返回值**直接**
+   * 就是组件 props（`hooks` / `keyedHooks` 由渲染器改写成 `use<Name>`）。
+   * 真实宿主 `dsh-client-ui-renderer/scoped-slots.tsx` 的 `runInject` 就是这么
+   * 展开的 —— 旧脚手架多解了一层 `injected.props`，恰好把「返回了 { props }」
+   * 这个缺陷掩盖成了绿测试。
    */
   const mountFor = sessionId => {
     const injected = entry.definition.inject?.(sessionId) ?? {}
+    const { hooks, keyedHooks, ...props } = injected
+    const boundHooks = {}
+    for (const [name, source] of Object.entries(hooks ?? {})) {
+      const hookName = `use${name[0]?.toUpperCase() ?? ''}${name.slice(1)}`
+      boundHooks[hookName] = (selector = value => value) => React.useSyncExternalStore(
+        source.subscribe,
+        () => selector(source.getSnapshot()),
+      )
+    }
     return el(entry.Component, {
       sessionId,
       useDocumentPortal: () => Portal,
-      ...(injected.props ?? {}),
-      ...(injected.hooks ?? {}),
+      ...props,
+      ...boundHooks,
     })
   }
 
@@ -361,6 +377,7 @@ export async function createClient({ inventory, fakes = {}, onWrite }) {
 
   return {
     React,
+    plugin,
     tree,
     /** 模拟「某个服务稍后才注册」：补上 fakes 并唤醒等它的 inject 回调。 */
     provide: (name, value) => {

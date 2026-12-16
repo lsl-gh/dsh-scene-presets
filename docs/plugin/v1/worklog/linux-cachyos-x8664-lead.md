@@ -357,3 +357,36 @@
   `TypeError: ctx.inject is not a function`，说明桩缺能力就该补桩，不在生产代码里加兜底）
 - **验收**：`panel-refresh` / `counts-consistent` / `scene-behavior`（28 项）/ `scene-state-known`（4 项）全绿
 - **状态**: ✅ 完成（等重启 DSH 后由用户验证 UI）
+
+### P12 槽位注入契约与 sessions 依赖（2026-12-16 17:37）
+- **报障原话**：「实测仍然存在部分会话打开之后插件的位置显示的是省略号，你可以使用 cua-driver 操作一下，
+  自己去看看，包括抓取日志复现，总之要修复这个 bug」
+- **真实 UI 复现**：用 KWin 窗口脚本 + spectacle 截图 + uinput 点击打开旧会话
+  `session-b30930fb-3fbd-4cff-b97f-70e697286d6c`（投影缓存 `scenePreset: "miniapp"`）：
+  输入框左侧按钮停在 `…` 不恢复；插件重载/重挂载后才显示「小程序开发」。
+- **探针**：临时把 `inject` 返回的 `debug` 放进按钮文字，组件拿不到 `debug`（`undefined`）——
+  旧返回 `{ props: { sceneState, sessionList } }` 在 DSH 0.3.0 的 `runInject` 下只会变成组件的一个
+  名为 `props` 的属性；`sceneState` / `sessionList` 从未送达，投影读取和会话清单订阅全失效。
+- **根因（三条，同一类「契约/时序假设」）**：
+  1. 槽位 `inject` 返回值必须**直接**是组件 props（`scoped-slots.tsx` 的
+     `runInject` → `bindInjectSources`，除 `hooks`/`keyedHooks` 外直接展开）。
+  2. 客户端插件没把 `sessions` 写进 `inject`，一次性 `ctx.get('sessions')` 受服务注册顺序影响（B-18）。
+  3. DSH 0.3.0 的 `faceOf()` 恒返回面；投影未 seed 时 `getSnapshot()` 是 `undefined`，
+     旧代码把「面存在」当 known，会把未 seed 误读成「确认没选」（B-15/B-20）。
+- **反馈循环（先红）**：`test/harness.mjs` 的 `mountFor` 改成真实 DSH 0.3.0 契约（直接展开 inject 返回值，
+  `hooks` 绑成 `use<Name>`，并同步 `ctx.sessions`）。改完 `scene-behavior` 立即红 4 项：
+  `[G2]` 按钮显示「选择场景」、`[G3b]` 锁住、`[K6]` 恢复后仍「…」、`[K7]` 不锁。
+  再补 `[K9]`（绑定在、快照 `undefined` + HTTP 不知道 → 必须 `…` 且不锁）：旧读取逻辑红。
+- **修法**：
+  - `client.js` 槽位 `inject` 直接返回 `{ sceneState, sessionList }`
+  - `client.js` 插件 `inject: ['slots', 'sessions']`，`apply` 用 `ctx.sessions`
+  - `createSceneStateSource.read()` 仅在 `getSnapshot() !== undefined` 时 `known = true`
+- **反向验证**：只把槽位 `inject` 改回 `{ props: ... }` → `scene-behavior` 恰好 G2/G3b/K6/K7 四项变红，
+  其余 26 项仍绿；恢复后 30 项全绿。
+- **真实 UI 验证（最终代码 + 插件重载）**：
+  - 旧会话「Pinnote 重构推进与验收」→ 按钮直接显示「小程序开发」
+  - 旧会话「修复插件面板UI并导入MCP技能配置」→ 直接显示「日常」
+  - 无场景会话「Reply with exactly PONG」→ 显示「选择场景」，占位提示「请先选择场景预设…」，输入框锁住
+  - 插件重载 `plugin_manager set_plugin` → `application: applied, warnings: []`
+- **验收**：`panel-refresh` / `counts-consistent` / `scene-behavior`（30 项）/ `scene-state-known` 全绿。
+- **状态**: ✅ 完成（见本次提交）

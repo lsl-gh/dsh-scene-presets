@@ -1372,11 +1372,15 @@ window.__ModuleLoader__.load({
         let known = false
         try {
           const surface = face()
-          // 面存在 = 权威值已经可读（可能是 null：确认没选）。
-          // 面不存在 = 会话还没恢复好，此刻**不知道**用户选没选。
+          // DSH 0.3.0 的 `faceOf` 在绑定存在时总是返回一个面；投影还没 seed
+          // 时 `getSnapshot()` 是 `undefined`。只有拿到真正的值（null 也算值：
+          // 确认没选）才算「已知」；`undefined` 仍然是「还不知道」。
           if (surface !== undefined) {
-            value = surface.getSnapshot()
-            known = true
+            const snapshot = surface.getSnapshot()
+            if (snapshot !== undefined) {
+              value = snapshot
+              known = true
+            }
           }
         } catch {
           known = false
@@ -1551,16 +1555,11 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots'],
+      // `sessions` 是投影源与会话清单的依赖，必须由 Cordis 保证就绪后再 apply；
+      // 一次性 `ctx.get('sessions')` 会受服务注册顺序影响（见 BOUNDARY B-18/B-19）。
+      inject: ['slots', 'sessions'],
       apply(ctx) {
-        const get = name => {
-          try {
-            return ctx.get?.(name)
-          } catch {
-            return undefined
-          }
-        }
-        const sessions = get('sessions')
+        const sessions = ctx.sessions
 
         // `conversation` 是别的插件提供的服务，注册顺序不保证。一次性 `get`
         // 拿到 undefined 就等于闸门永久失效（新建对话不拦、老会话不锁）。
@@ -1586,7 +1585,9 @@ window.__ModuleLoader__.load({
               source = createSceneStateSource(sessions, sessionId)
               sources.set(sessionId, source)
             }
-            return { props: { sceneState: source, sessionList: sessions?.list } }
+            // DSH 0.3.0 槽位契约：`inject` 的返回值直接作为组件 props
+            // （`hooks`/`keyedHooks` 之外不要再包一层 `props`）。
+            return { sceneState: source, sessionList: sessions.list }
           },
         }, ScenePresetButton))
       },

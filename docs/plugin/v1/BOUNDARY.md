@@ -211,3 +211,14 @@
   `sceneState` / `sessionList` 永远送不到，投影读取和会话清单订阅全失效，只剩 HTTP 兜底
 - **反复修改史**: `{ props: ... }` 旧契约（自初版起潜伏，0.3.0 升级后暴露）→ 直接返回 props（本次）
 - **出处**: `12-slot-inject-contract.md`；`dsh-client-ui-renderer/scoped-slots.tsx` 的 `runInject`
+
+### B-20 投影面存在不等于投影值已到达（登记：2026-12-16 · 登记人：lead）
+
+- **能做**: 读会话投影时先看 `face.getSnapshot()` 是否为 `undefined`；`undefined` = 还没 seed = 不知道（显示 `…`、不锁）；
+  `null` = 确认没选（显示「选择场景」并锁）
+- **不能做**: 把 `faceOf()` 返回了对象当作「已知」——DSH 0.3.0 的 `ProjectionValueStore.faceOf()`
+  对任何已绑定会话恒返回面，快照值在基线到达前是 `undefined`
+- **原因**: 打开会话的瞬间投影还没 seed，旧写法会先误判成「确认没选」并锁输入框，随后基线到达又跳回场景名，
+  违反 B-15 的三态约定
+- **反复修改史**: 「面存在即已知」（0.2.x 写法遗留）→ 以快照值是否到达判 known（本次）
+- **出处**: `12-slot-inject-contract.md` §3 D；`[K9]`

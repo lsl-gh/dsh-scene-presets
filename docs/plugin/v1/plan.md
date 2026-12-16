@@ -2,7 +2,6 @@
 
 > 本文件由 dev-flow skill 分发，逐字拷贝使用；仅替换 `<尖括号>` 内容。
 > 纪律：做一个勾一个，禁止做完补勾、禁止伪勾（未做保持 `[ ]` 并注明原因）；checkbox 四态 `[ ]`未开工 / `[~]`进行中 / `[x]`完成 / `[!]`受阻，与 worklog 状态 🔄/✅/⛔ 一一对应；本文件只管执行——论证回需求文档、过程回 worklog、评审回 review/；写完立即提交，合并先拉新。
-> 施工旗：lead · main · 2026-12-16 17:37（需求 12）
 
 ## P0 — 修「面板数据不随上游刷新」（`01-stale-data.md`）
 
@@ -120,9 +119,10 @@
 
 ## P12 — 槽位注入契约与 sessions 依赖（`12-slot-inject-contract.md`）
 
-- [ ] 建能变红的反馈循环：`test/harness.mjs` 的 `mountFor` 按 DSH 0.3.0 槽位契约直接展开 `inject` 返回值 —— 验收：修复前 `scene-behavior` 场景状态断言变红
-- [ ] `client.js` 槽位 `inject` 改为直接返回 `{ sceneState, sessionList }` —— 验收：反馈循环转绿
-- [ ] `client.js` 声明 `inject: ['slots', 'sessions']`，用注入的 `ctx.sessions` —— 验收：测试桩同步 `ctx.sessions`
-- [ ] 反向验证：把槽位 `inject` 改回 `{ props: ... }` → 对应断言变红，其余绿 —— 验收：有判别力
-- [ ] 真实 UI 验证：打开旧会话直接显示「小程序开发」；无场景会话显示「选择场景」—— 验收：截图 + 探针
-- [ ] 四条反馈循环全绿 + 插件重载 `applied` + 文档/边界/评审回填 —— 验收：退出码 0
+- [x] 建能变红的反馈循环：`test/harness.mjs` 的 `mountFor` 按 DSH 0.3.0 槽位契约直接展开 `inject` 返回值 —— 验收：修复前 `scene-behavior` 4 项变红（G2 / G3b / K6 / K7）
+- [x] `client.js` 槽位 `inject` 改为直接返回 `{ sceneState, sessionList }` —— 验收：反馈循环转绿
+- [x] `client.js` 声明 `inject: ['slots', 'sessions']`，用注入的 `ctx.sessions` —— 验收：测试桩同步 `ctx.sessions`，`[K8]` PASS
+- [x] 投影 `known` 只在快照值到达（`!== undefined`）时成立 —— 验收：`[K9]` 修复前「选择场景」、修复后 `…` 且不锁
+- [x] 反向验证：把槽位 `inject` 改回 `{ props: ... }` → 对应断言变红，其余绿 —— 验收：G2 / G3b / K6 / K7 变红，共 4 项
+- [x] 真实 UI 验证：打开旧会话直接显示「小程序开发」/「日常」；无场景会话显示「选择场景」—— 验收：截图 + 探针
+- [x] 四条反馈循环全绿 + 插件重载 `applied` + 文档/边界/评审回填 —— 验收：退出码 0
