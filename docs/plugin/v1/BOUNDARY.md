@@ -199,3 +199,15 @@
   根因都是时序假设：`conversation` 服务迟到 → 闸门永久失效；投影面迟到 → 没人唤醒
 - **反复修改史**: 一次性 `get` + 数据未到就早退（两轮未破）→ 改成 inject + 事件驱动（本次）
 - **出处**: `11-gate-service-readiness.md`
+
+### B-19 槽位 `inject` 的返回值直接就是组件 props（登记：2026-12-16 · 登记人：lead）
+
+- **能做**: 客户端 `ctx.slots.register({ inject: sessionId => ({ sceneState, sessionList }) }, Component)`
+  直接返回要交给组件的业务 props；`hooks` / `keyedHooks` 由渲染器按 `use<Name>` 绑定
+- **不能做**: 再包一层 `{ props: { ... } }`（组件只会收到一个叫 `props` 的 prop，业务字段全是 `undefined`）；
+  也不要靠一次性 `ctx.get('sessions')` 拿依赖，客户端插件把 `sessions` 写进 `inject` 数组
+- **原因**: 用户第三轮报「部分会话打开后插件位置显示省略号」。DSH 0.3.0 的
+  `runInject` / `bindInjectSources` 直接把 inject 返回对象的字段展开给组件；旧写法让
+  `sceneState` / `sessionList` 永远送不到，投影读取和会话清单订阅全失效，只剩 HTTP 兜底
+- **反复修改史**: `{ props: ... }` 旧契约（自初版起潜伏，0.3.0 升级后暴露）→ 直接返回 props（本次）
+- **出处**: `12-slot-inject-contract.md`；`dsh-client-ui-renderer/scoped-slots.tsx` 的 `runInject`

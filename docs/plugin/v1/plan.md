@@ -2,6 +2,7 @@
 
 > 本文件由 dev-flow skill 分发，逐字拷贝使用；仅替换 `<尖括号>` 内容。
 > 纪律：做一个勾一个，禁止做完补勾、禁止伪勾（未做保持 `[ ]` 并注明原因）；checkbox 四态 `[ ]`未开工 / `[~]`进行中 / `[x]`完成 / `[!]`受阻，与 worklog 状态 🔄/✅/⛔ 一一对应；本文件只管执行——论证回需求文档、过程回 worklog、评审回 review/；写完立即提交，合并先拉新。
+> 施工旗：lead · main · 2026-12-16 17:37（需求 12）
 
 ## P0 — 修「面板数据不随上游刷新」（`01-stale-data.md`）
 
@@ -116,3 +117,12 @@
 - [x] 订阅 `sessions.list`（DSH 自己的响应式会话清单）触发 `store.refresh()`，让会话恢复后按钮自己从「…」恢复 —— 验收：`[K6]` 不重新挂载也能显示场景名
 - [x] `test/harness.mjs` 补 `ctx.inject` / `provide()` / `createSnapshotStore`；`panel-refresh.mjs` 的 ctx 桩补 `inject` —— 验收：四条反馈循环全绿
 - [x] 反向验证：分别撤掉 A-1 / A-2 / B 三处改动 → 只有对应断言变红（`[K5]` / `[K7]` / `[K6]`），其余仍绿
+
+## P12 — 槽位注入契约与 sessions 依赖（`12-slot-inject-contract.md`）
+
+- [ ] 建能变红的反馈循环：`test/harness.mjs` 的 `mountFor` 按 DSH 0.3.0 槽位契约直接展开 `inject` 返回值 —— 验收：修复前 `scene-behavior` 场景状态断言变红
+- [ ] `client.js` 槽位 `inject` 改为直接返回 `{ sceneState, sessionList }` —— 验收：反馈循环转绿
+- [ ] `client.js` 声明 `inject: ['slots', 'sessions']`，用注入的 `ctx.sessions` —— 验收：测试桩同步 `ctx.sessions`
+- [ ] 反向验证：把槽位 `inject` 改回 `{ props: ... }` → 对应断言变红，其余绿 —— 验收：有判别力
+- [ ] 真实 UI 验证：打开旧会话直接显示「小程序开发」；无场景会话显示「选择场景」—— 验收：截图 + 探针
+- [ ] 四条反馈循环全绿 + 插件重载 `applied` + 文档/边界/评审回填 —— 验收：退出码 0
