@@ -416,3 +416,16 @@
   - `Link with GitHub`（账号设置里）还没点；
   - 插件市场收录 issue（`polang233/dsh-plugin-index`）还没提交。
 - **状态**: ✅ 发布成功（1.0.0 在 npm 上）
+
+### P8 追加：提交插件市场收录申请（2026-12-17 16:40）
+- 发布成功后走「上架」最后一步：用 ego 浏览器的 GitHub 登录态（lsl-gh）
+  在 `polang233/dsh-plugin-index` 提交 `[plugin-add]` issue：
+  `https://github.com/polang233/dsh-plugin-index/issues/1170`
+  - 标题：`[plugin-add] dsh-scene-presets — 按会话选择 MCP / 技能 / 人设的场景预设`
+  - 字段：插件地址 `dsh-scene-presets`；简短说明（场景 = MCP/技能/人设子集，按钮 + `/scene` + 工具）；
+    补充信息（1.0.0 / MIT / 已测 0.2.3-alpha.4 与 0.3.0-rc.2 / engines / bundle patch /
+    展示元数据 / icon / 无依赖无 postinstall / 认证说明 / 数据落点）
+  - 提交前同步刷新了 `market-submission.md` 的旧数据（engines 两项、已测版本、npm 1.0.0），
+    并复查了 0.3.0-rc.2 的 `connection` 服务仍无 `requestRejection`（cordis_inspect）。
+- 提交后 GitHub API 核实：`state: open`，`user: lsl-gh`，issue #1170。
+- **状态**: ✅ 已提交，等维护者审核

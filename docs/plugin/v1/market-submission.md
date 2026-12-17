@@ -13,7 +13,7 @@ dsh-scene-presets
 https://github.com/lsl-gh/dsh-scene-presets
 ```
 
-（npm 包名 `dsh-scene-presets`；若走固定提交路线，附完整 40 位 commit SHA。）
+（npm 包名 `dsh-scene-presets`，已发布 `1.0.0`：https://www.npmjs.com/package/dsh-scene-presets）
 
 **简短说明 / Summary**
 
@@ -29,8 +29,8 @@ https://github.com/lsl-gh/dsh-scene-presets
 **补充信息 / Additional details**
 
 - 许可证：MIT（`package.json` 的 `license` 字段 + 仓库根 `LICENSE`）
-- 已测试 DSH 版本：`0.2.3-alpha.4`（Linux x86_64，DSH Desktop）
-- `engines.dsh`：`^0.2.3-alpha.4`
+- 已测试 DSH 版本：`0.2.3-alpha.4`、`0.3.0-rc.2`（Linux x86_64，DSH Desktop）
+- `engines.dsh`：`^0.2.3-alpha.4 || ^0.3.0-alpha.1`
 - bundle 声明：`dsh.bundle.patch` → `./cordis.patch.yml`，补丁在发布包内
 - 展示元数据：`locale/zh.json` / `locale/en.json` 的 `meta.title` / `meta.description` /
   `meta.detail`（详情文档 `docs/DETAIL.md`，16 KB）
@@ -44,10 +44,10 @@ https://github.com/lsl-gh/dsh-scene-presets
 对**未显式声明 `auth` 的路由**默认策略是 `required`：取不到 authenticated Peer 时直接
 返回 401/503，路由 handler 根本不会被调用。因此这些接口只在宿主认证之后可达。
 
-补充事实：本版 DSH（`0.2.3-alpha.4`）的 `connection` 服务**没有** `requestRejection`
-方法（只有 `admit(request)` / `authentication.register(provider)`），所以此处无法按
-CONTRIBUTING 的字面写法再加一层。若维护者希望看到显式调用，我们可以在下一版按
-`connection.authentication` 的接口补上，但这属于重复宿主已有的准入判断。
+补充事实：在已测试的两个版本（`0.2.3-alpha.4`、`0.3.0-rc.2`）里，`connection` 服务**没有**
+`requestRejection` 方法（只有 `admit(request)` / `authentication.register(provider)`），
+所以此处无法按 CONTRIBUTING 的字面写法再加一层。若维护者希望看到显式调用，我们可以
+在下一版按 `connection.authentication` 的接口补上，但这属于重复宿主已有的准入判断。
 
 **数据落点**
 

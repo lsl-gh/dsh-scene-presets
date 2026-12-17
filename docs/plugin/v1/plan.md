@@ -89,6 +89,7 @@
 - [x] 写可直接粘贴的收录申请 `docs/plugin/v1/market-submission.md` —— 验收：含插件地址、中英说明、engines、许可证、认证说明
 - [x] 三条测试 + `node --check` 无回归 —— 验收：退出码 0
 - [x] 发布：npm 公开发布 —— 2026-12-17 16:35 用 granular bypass-2FA token 发布 `dsh-scene-presets@1.0.0`；`npm view` 已见 `1.0.0`、`dist-tags.latest = 1.0.0`（先出现 `0.0.0-stage` 占位版，属正常）
+- [x] 提交插件市场收录申请 —— 2026-12-17 16:40 以 lsl-gh 提交 `polang233/dsh-plugin-index#1170`（npm 包名 `dsh-scene-presets`，附 1.0.0 / MIT / engines）
 
 ## P9 — 场景状态「未知」不等于「没选」（`09-scene-state-unknown.md`）
 
