@@ -88,7 +88,7 @@
 - [x] README 补「从插件市场安装」与版本要求 —— 验收：README「安装」节含 Discover 步骤与 `dsh plugin add`
 - [x] 写可直接粘贴的收录申请 `docs/plugin/v1/market-submission.md` —— 验收：含插件地址、中英说明、engines、许可证、认证说明
 - [x] 三条测试 + `node --check` 无回归 —— 验收：退出码 0
-- [ ] 发布：npm 公开发布 **或** 固定 commit —— **受阻**：本机 `npm whoami` 为 `ENEEDAUTH`，`gh` 未安装；需用户登录 npm 或改用固定提交路线（见 review 的遗留一节）
+- [x] 发布：npm 公开发布 —— 2026-12-17 16:35 用 granular bypass-2FA token 发布 `dsh-scene-presets@1.0.0`；`npm view` 已见 `1.0.0`、`dist-tags.latest = 1.0.0`（先出现 `0.0.0-stage` 占位版，属正常）
 
 ## P9 — 场景状态「未知」不等于「没选」（`09-scene-state-unknown.md`）
 

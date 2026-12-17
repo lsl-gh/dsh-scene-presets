@@ -390,3 +390,29 @@
   - 插件重载 `plugin_manager set_plugin` → `application: applied, warnings: []`
 - **验收**：`panel-refresh` / `counts-consistent` / `scene-behavior`（30 项）/ `scene-state-known` 全绿。
 - **状态**: ✅ 完成（见本次提交）
+
+### P8 追加：npm 解冻后发布 1.0.0 成功（2026-12-17 16:37）
+- **前置核实**：72 小时安全冻结已过（12-12 21:05 起算，12-17 已超期）；
+  `npm view dsh-scene-presets` 原为 404（包名空闲）。
+- **路线 A 完成**：在 browser-skill 的 Chromium（`~/.local/share/dsh-browserskill-chrome`）里
+  打开 `npmjs.com/settings/lsl_npm/tokens`（仍保持登录态）→ Generate New Token：
+  - 名称 `dsh-scene-presets-publish`
+  - **Bypass two-factor authentication (2FA)** 勾选
+  - 权限 **Read and write (publish and stage)**、**All packages**
+  - 有效期 90 days（页面标示到期 2027-03-17；提示 2027-01 会先被 npm 撤销）
+  - 点击 Generate token 时先跳到「Security key」2FA 页，通过后表单提交成功
+- **token 落点**：写入 `~/.npmrc`（`chmod 600`；先备份为 `~/.npmrc.bak-*`），
+  加 `//registry.npmjs.org/:_authToken=...` 一行。**未进仓库、未打印到对话**。
+- **验证**：`npm whoami --registry=https://registry.npmjs.org/` → `lsl_npm`。
+- **发布**：`npm publish --registry=https://registry.npmjs.org/ --access public`
+  → `+ dsh-scene-presets@1.0.0`（40 files，128.9 kB）。
+  - 刚发完 registry 只见 `0.0.0-stage`（「Temporary package placeholder for staged publishing」），
+    约 2 分钟后 `1.0.0` 出现、`dist-tags.latest = 1.0.0`（2026-12-17T08:35:45Z）。
+    这是新包首次发布时的占位版行为，不是卡住：`npm stage list` 为空。
+  - npm 页面 `https://www.npmjs.com/package/dsh-scene-presets` 已显示 1.0.0 Public。
+- **后续（未做，留给下一轮）**：
+  - 路线 B（web 认证发布）长期未验证；token 在 2027-01 会被撤销，到时改走
+    `npm publish` 的 EOTP URL + Windows Edge passkey；
+  - `Link with GitHub`（账号设置里）还没点；
+  - 插件市场收录 issue（`polang233/dsh-plugin-index`）还没提交。
+- **状态**: ✅ 发布成功（1.0.0 在 npm 上）
